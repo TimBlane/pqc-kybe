@@ -5,10 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
-import 'package:pqc_kybe/theme/cyber_theme.dart';
+import 'package:pqc_kybe/theme/m3_theme.dart';
 import 'package:pqc_kybe/widgets/holographic_keycard.dart';
-import 'package:pqc_kybe/widgets/precision_card.dart';
 import 'package:pqc_kybe/widgets/stealth_header_inspector.dart';
+
+enum VaultMode { memoryText, fileStream }
 
 class StealthVaultScreen extends StatefulWidget {
   final IdentityState identityState;
@@ -24,9 +25,8 @@ class StealthVaultScreen extends StatefulWidget {
   State<StealthVaultScreen> createState() => _StealthVaultScreenState();
 }
 
-class _StealthVaultScreenState extends State<StealthVaultScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _StealthVaultScreenState extends State<StealthVaultScreen> {
+  VaultMode _activeMode = VaultMode.memoryText;
 
   // Mode A: Text State
   final _msgPlaintextController = TextEditingController(
@@ -58,7 +58,6 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
     _syncWithIdentity();
   }
 
@@ -79,7 +78,6 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
   @override
   void dispose() {
-    _tabController.dispose();
     _msgPlaintextController.dispose();
     _msgRecipientPkController.dispose();
     _msgCiphertextController.dispose();
@@ -93,10 +91,6 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     _filePasswordController.dispose();
     super.dispose();
   }
-
-  // =========================================================================
-  // Mode A Handlers: Memory / Text
-  // =========================================================================
 
   Future<void> _handleEncryptBytes() async {
     final plaintext = _msgPlaintextController.text;
@@ -142,7 +136,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
           ? '加密完成，耗时 ${sw.elapsedMilliseconds} ms (${ciphertext.length} 字节)'
           : 'Encrypted in ${sw.elapsedMilliseconds} ms (${ciphertext.length} bytes)');
     } catch (e) {
-      _showToast(widget.localeState.isZh ? '加密失败: $e' : 'Encryption failed: $e');
+      _showToast('Encryption failed: $e');
     } finally {
       if (mounted) setState(() => _isEncryptingText = false);
     }
@@ -153,16 +147,8 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     final keystorePath = _msgDecryptKeystoreController.text.trim();
     final password = _msgDecryptPasswordController.text;
 
-    if (ctInput.isEmpty) {
-      _showToast(widget.localeState.isZh ? '密文数据不能为空' : 'Ciphertext cannot be empty');
-      return;
-    }
-    if (keystorePath.isEmpty) {
-      _showToast(widget.localeState.isZh ? '请指定密钥库路径' : 'Please specify a keystore path');
-      return;
-    }
-    if (password.isEmpty) {
-      _showToast(widget.localeState.isZh ? '请输入解锁口令' : 'Please enter keystore password');
+    if (ctInput.isEmpty || keystorePath.isEmpty || password.isEmpty) {
+      _showToast(widget.localeState.isZh ? '请填写密文、密钥库路径与口令' : 'Please fill all fields');
       return;
     }
 
@@ -176,7 +162,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     if (ctBytes == null || ctBytes.length < 1632) {
       _showToast(widget.localeState.isZh
           ? '密文格式无效：长度至少需 1632 字节'
-          : 'Invalid ciphertext length: minimum 1632 bytes required');
+          : 'Invalid ciphertext length: minimum 1632 bytes');
       return;
     }
 
@@ -184,7 +170,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     final sw = Stopwatch()..start();
     try {
       final pwBytes = utf8.encode(password);
-      _msgDecryptPasswordController.clear(); // Zeroize Dart text immediately
+      _msgDecryptPasswordController.clear();
 
       final decryptedBytes = await decryptBytes(
         keystorePath: keystorePath,
@@ -202,17 +188,11 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
           ? '解密成功，Poly1305 验签通过，耗时 ${sw.elapsedMilliseconds} ms'
           : 'Decrypted & Poly1305 tag verified in ${sw.elapsedMilliseconds} ms');
     } catch (e) {
-      _showToast(widget.localeState.isZh
-          ? '解密失败 (口令错误或密文遭篡改): $e'
-          : 'Decryption failed (Password incorrect or AEAD tag mismatch): $e');
+      _showToast('Decryption failed: $e');
     } finally {
       if (mounted) setState(() => _isDecryptingText = false);
     }
   }
-
-  // =========================================================================
-  // Mode B Handlers: File Stream
-  // =========================================================================
 
   Future<void> _handleEncryptFile() async {
     final inPath = _fileInputController.text.trim();
@@ -227,9 +207,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     }
 
     if (pkBytes == null || pkBytes.length != 1600) {
-      _showToast(widget.localeState.isZh
-          ? '无效的接收方公钥 (需 1600 字节)'
-          : 'Invalid recipient public key (1600B expected)');
+      _showToast('Invalid recipient public key (1600B expected)');
       return;
     }
 
@@ -251,7 +229,6 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       final outFile = File(outPath);
       final size = outFile.existsSync() ? outFile.lengthSync() : 0;
 
-      // Read first 32 bytes for inspector if available
       Uint8List? header;
       if (outFile.existsSync() && size >= 32) {
         final raf = outFile.openSync(mode: FileMode.read);
@@ -267,9 +244,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
         _fileDecryptInputController.text = outPath;
       });
     } catch (e) {
-      setState(() => _fileEncryptStatus = widget.localeState.isZh
-          ? '❌ 文件加密失败: $e'
-          : '❌ File encryption failed: $e');
+      setState(() => _fileEncryptStatus = '❌ File encryption failed: $e');
     } finally {
       if (mounted) setState(() => _isEncryptingFile = false);
     }
@@ -281,12 +256,8 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     final keystorePath = _fileKeystoreController.text.trim();
     final password = _filePasswordController.text;
 
-    if (!File(inPath).existsSync()) {
-      _showToast(widget.localeState.isZh ? '源文件不存在: $inPath' : 'Encrypted source file not found: $inPath');
-      return;
-    }
-    if (keystorePath.isEmpty || password.isEmpty) {
-      _showToast(widget.localeState.isZh ? '需指定密钥库路径与口令' : 'Keystore path and password required');
+    if (!File(inPath).existsSync() || keystorePath.isEmpty || password.isEmpty) {
+      _showToast(widget.localeState.isZh ? '请检查文件路径与口令' : 'Please check input file and password');
       return;
     }
 
@@ -294,7 +265,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     final sw = Stopwatch()..start();
     try {
       final pwBytes = utf8.encode(password);
-      _filePasswordController.clear(); // Zeroize Dart text
+      _filePasswordController.clear();
 
       await decryptFile(
         keystorePath: keystorePath,
@@ -313,9 +284,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
             : '✅ Poly1305 AEAD authenticated & restored in ${sw.elapsedMilliseconds} ms ($size bytes)\nFull chunk order & anti-truncation verified.';
       });
     } catch (e) {
-      setState(() => _fileDecryptStatus = widget.localeState.isZh
-          ? '❌ 文件解密失败: $e'
-          : '❌ File decryption failed: $e');
+      setState(() => _fileDecryptStatus = '❌ File decryption failed: $e');
     } finally {
       if (mounted) setState(() => _isDecryptingFile = false);
     }
@@ -323,11 +292,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
   void _showToast(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: const Color(0xFF0F172A),
-        behavior: SnackBarBehavior.floating,
-      ),
+      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
     );
   }
 
@@ -337,16 +302,16 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth >= 960;
+        final isWide = constraints.maxWidth >= 920;
 
         if (isWide) {
-          // Bento Grid Layout: 380px Left Sidebar + Flexible Main Content
+          // Bento Master-Detail Layout
           return Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Left Column: Keycard & Security Specs
+                // Left Column: Keycard & Security Architecture
                 SizedBox(
                   width: 380,
                   child: SingleChildScrollView(
@@ -355,10 +320,9 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                         HolographicKeycard(
                           identityState: widget.identityState,
                           localeState: l10n,
-                          onLoadKeystore: () {},
                         ),
                         const SizedBox(height: 16),
-                        _buildSecurityArchitectureCard(),
+                        _buildSecurityArchitectureCard(context),
                       ],
                     ),
                   ),
@@ -366,29 +330,26 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
                 const SizedBox(width: 20),
 
-                // Right Column: Vault Tabs & Actions
+                // Right Column: Active Vault Form
                 Expanded(
-                  child: Column(
-                    children: [
-                      _buildTabBarHeader(),
-                      const SizedBox(height: 14),
-                      Expanded(
-                        child: TabBarView(
-                          controller: _tabController,
-                          children: [
-                            _buildTextVaultView(),
-                            _buildFileVaultView(),
-                          ],
-                        ),
-                      ),
-                    ],
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildModeSwitcher(context),
+                        const SizedBox(height: 16),
+                        _activeMode == VaultMode.memoryText
+                            ? _buildTextVaultCard(context)
+                            : _buildFileVaultCard(context),
+                      ],
+                    ),
                   ),
                 ),
               ],
             ),
           );
         } else {
-          // Stacked Responsive Layout for smaller widths
+          // Narrow Screen Single Column Flow
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -399,20 +360,13 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                   localeState: l10n,
                 ),
                 const SizedBox(height: 16),
-                _buildTabBarHeader(),
+                _buildModeSwitcher(context),
                 const SizedBox(height: 16),
-                SizedBox(
-                  height: 640,
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _buildTextVaultView(),
-                      _buildFileVaultView(),
-                    ],
-                  ),
-                ),
+                _activeMode == VaultMode.memoryText
+                    ? _buildTextVaultCard(context)
+                    : _buildFileVaultCard(context),
                 const SizedBox(height: 16),
-                _buildSecurityArchitectureCard(),
+                _buildSecurityArchitectureCard(context),
               ],
             ),
           );
@@ -421,94 +375,73 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     );
   }
 
-  Widget _buildTabBarHeader() {
+  Widget _buildModeSwitcher(BuildContext context) {
     final l10n = widget.localeState;
 
-    return PrecisionGlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: TabBar(
-        controller: _tabController,
-        indicator: BoxDecoration(
-          color: CyberTheme.neonCyan.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: CyberTheme.neonCyan.withValues(alpha: 0.5),
-            width: 1,
-          ),
+    return SegmentedButton<VaultMode>(
+      segments: [
+        ButtonSegment(
+          value: VaultMode.memoryText,
+          icon: const Icon(Icons.code_rounded, size: 16),
+          label: Text(l10n.tabModeA),
         ),
-        labelColor: CyberTheme.neonCyan,
-        unselectedLabelColor: CyberTheme.textMuted,
-        labelStyle: const TextStyle(
-          fontWeight: FontWeight.w800,
-          fontSize: 12,
-          letterSpacing: 0.8,
-          fontFamily: 'monospace',
-          fontFamilyFallback: CyberTheme.fontFallbacks,
+        ButtonSegment(
+          value: VaultMode.fileStream,
+          icon: const Icon(Icons.folder_zip_outlined, size: 16),
+          label: Text(l10n.tabModeB),
         ),
-        tabs: [
-          Tab(
-            icon: const Icon(Icons.code_rounded, size: 16),
-            text: l10n.tabModeA,
-          ),
-          Tab(
-            icon: const Icon(Icons.folder_zip_outlined, size: 16),
-            text: l10n.tabModeB,
-          ),
-        ],
-      ),
+      ],
+      selected: {_activeMode},
+      onSelectionChanged: (set) {
+        setState(() => _activeMode = set.first);
+      },
     );
   }
 
-  // =========================================================================
-  // Mode A Widget Builder: Text
-  // =========================================================================
-
-  Widget _buildTextVaultView() {
+  Widget _buildTextVaultCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final l10n = widget.localeState;
     final plaintext = _msgPlaintextController.text;
     final b64Len = _msgEncryptedResultBase64?.length ?? 0;
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Section 1: Encrypt Card
-          PrecisionGlassCard(
-            variant: PrecisionCardVariant.active,
-            padding: const EdgeInsets.all(18),
+    return Column(
+      children: [
+        // Encrypt Card
+        Card(
+          color: colorScheme.surfaceContainer,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.lock_rounded, size: 16, color: CyberTheme.neonCyan),
+                        Icon(Icons.lock_rounded, size: 18, color: colorScheme.primary),
                         const SizedBox(width: 8),
                         Text(
                           l10n.hybridKemEncryptTitle,
-                          style: const TextStyle(
-                            color: CyberTheme.textPrimary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.8,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ],
                     ),
                     Text(
                       '${plaintext.length} ${l10n.charsLabel} ${utf8.encode(plaintext).length} ${l10n.bytesLabel}',
-                      style: TextStyle(
-                        color: CyberTheme.textMuted.withValues(alpha: 0.8),
-                        fontSize: 10,
-                        fontFamily: 'monospace',
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                      style: M3Theme.mono(
+                        context,
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 TextField(
                   controller: _msgPlaintextController,
                   maxLines: 3,
@@ -525,8 +458,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                     labelText: l10n.recipientPkLabel,
                     hintText: '0x...',
                     suffixIcon: IconButton(
-                      icon: const Icon(Icons.paste_rounded, size: 16),
-                      tooltip: 'Paste from clipboard',
+                      icon: const Icon(Icons.paste_rounded, size: 18),
                       onPressed: () async {
                         final data = await Clipboard.getData('text/plain');
                         if (data?.text != null) {
@@ -536,23 +468,17 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
-                ElevatedButton.icon(
+                const SizedBox(height: 16),
+                FilledButton.icon(
                   onPressed: _isEncryptingText ? null : _handleEncryptBytes,
                   icon: _isEncryptingText
                       ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.lock_rounded, size: 16),
+                      : const Icon(Icons.lock_rounded, size: 18),
                   label: Text(_isEncryptingText ? l10n.encrypting : l10n.encryptData),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: CyberTheme.neonCyan,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    textStyle: const TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.6),
-                  ),
                 ),
                 if (_msgEncryptedResultBase64 != null) ...[
                   const SizedBox(height: 16),
@@ -564,9 +490,9 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: CyberTheme.bgObsidian,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: CyberTheme.borderSubtle),
+                      color: colorScheme.surfaceContainerLowest,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -577,28 +503,26 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                             Text(
                               '${l10n.ciphertextBase64} $b64Len CHARS):',
                               style: TextStyle(
-                                color: CyberTheme.textMuted.withValues(alpha: 0.8),
-                                fontSize: 10,
+                                fontSize: 11,
                                 fontWeight: FontWeight.bold,
-                                letterSpacing: 0.6,
-                                fontFeatures: const [FontFeature.tabularFigures()],
+                                color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                             InkWell(
                               onTap: () {
                                 Clipboard.setData(ClipboardData(text: _msgEncryptedResultBase64!));
-                                _showToast(l10n.isZh ? '密文已复制到剪贴板' : 'Base64 ciphertext copied');
+                                _showToast('Base64 copied');
                               },
                               child: Row(
                                 children: [
-                                  const Icon(Icons.copy_rounded, size: 12, color: CyberTheme.neonCyan),
+                                  Icon(Icons.copy_rounded, size: 12, color: colorScheme.primary),
                                   const SizedBox(width: 4),
                                   Text(
                                     l10n.copy,
-                                    style: const TextStyle(
-                                      color: CyberTheme.neonCyan,
-                                      fontSize: 10,
+                                    style: TextStyle(
+                                      fontSize: 11,
                                       fontWeight: FontWeight.bold,
+                                      color: colorScheme.primary,
                                     ),
                                   ),
                                 ],
@@ -610,12 +534,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                         SelectableText(
                           _msgEncryptedResultBase64!,
                           maxLines: 4,
-                          style: const TextStyle(
-                            color: CyberTheme.textPrimary,
-                            fontSize: 10,
-                            fontFamily: 'monospace',
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
+                          style: M3Theme.mono(context, fontSize: 11),
                         ),
                       ],
                     ),
@@ -624,32 +543,32 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
               ],
             ),
           ),
+        ),
 
-          const SizedBox(height: 16),
+        const SizedBox(height: 16),
 
-          // Section 2: Decrypt Card
-          PrecisionGlassCard(
-            variant: PrecisionCardVariant.normal,
-            padding: const EdgeInsets.all(18),
+        // Decrypt Card
+        Card(
+          color: colorScheme.surfaceContainer,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.lock_open_rounded, size: 16, color: CyberTheme.quantumPurple),
+                    Icon(Icons.lock_open_rounded, size: 18, color: colorScheme.secondary),
                     const SizedBox(width: 8),
                     Text(
                       l10n.hybridKemDecryptTitle,
-                      style: const TextStyle(
-                        color: CyberTheme.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 TextField(
                   controller: _msgCiphertextController,
                   maxLines: 2,
@@ -667,7 +586,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                         controller: _msgDecryptKeystoreController,
                         decoration: InputDecoration(
                           labelText: l10n.keystoreOutputFile,
-                          prefixIcon: const Icon(Icons.file_present_outlined, size: 16),
+                          prefixIcon: const Icon(Icons.file_present_outlined, size: 18),
                         ),
                       ),
                     ),
@@ -679,53 +598,46 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                         obscureText: true,
                         decoration: InputDecoration(
                           labelText: l10n.unlockPassword,
-                          prefixIcon: const Icon(Icons.password_rounded, size: 16),
+                          prefixIcon: const Icon(Icons.password_rounded, size: 18),
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                ElevatedButton.icon(
+                const SizedBox(height: 16),
+                FilledButton.tonalIcon(
                   onPressed: _isDecryptingText ? null : _handleDecryptBytes,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: CyberTheme.quantumPurple,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    textStyle: const TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.6),
-                  ),
                   icon: _isDecryptingText
                       ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.lock_open_rounded, size: 16),
+                      : const Icon(Icons.lock_open_rounded, size: 18),
                   label: Text(_isDecryptingText ? l10n.decrypting : l10n.decryptData),
                 ),
                 if (_msgDecryptedPlaintext != null) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF061410),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: CyberTheme.neonGreen.withValues(alpha: 0.4)),
+                      color: colorScheme.primaryContainer.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: colorScheme.primary.withValues(alpha: 0.4)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.verified_user_rounded, color: CyberTheme.neonGreen, size: 14),
+                            Icon(Icons.verified_user_rounded, color: colorScheme.primary, size: 16),
                             const SizedBox(width: 6),
                             Text(
                               l10n.poly1305Confirmed,
-                              style: const TextStyle(
-                                color: CyberTheme.neonGreen,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.6,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: colorScheme.primary,
                               ),
                             ),
                           ],
@@ -733,10 +645,10 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                         const SizedBox(height: 8),
                         SelectableText(
                           _msgDecryptedPlaintext!,
-                          style: const TextStyle(
-                            color: CyberTheme.textPrimary,
-                            fontSize: 12,
+                          style: TextStyle(
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurface,
                             height: 1.4,
                           ),
                         ),
@@ -747,40 +659,35 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
               ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  // =========================================================================
-  // Mode B Widget Builder: File Stream
-  // =========================================================================
-
-  Widget _buildFileVaultView() {
+  Widget _buildFileVaultCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final l10n = widget.localeState;
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Section 1: Stream Encrypt File
-          PrecisionGlassCard(
-            variant: PrecisionCardVariant.active,
-            padding: const EdgeInsets.all(18),
+    return Column(
+      children: [
+        // Stream Encrypt Card
+        Card(
+          color: colorScheme.surfaceContainer,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.enhanced_encryption_rounded, size: 16, color: CyberTheme.neonCyan),
+                    Icon(Icons.enhanced_encryption_rounded, size: 18, color: colorScheme.primary),
                     const SizedBox(width: 8),
                     Text(
                       l10n.streamEncryptTitle,
-                      style: const TextStyle(
-                        color: CyberTheme.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ],
@@ -788,14 +695,17 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                 const SizedBox(height: 8),
                 Text(
                   l10n.streamEncryptDesc,
-                  style: const TextStyle(color: CyberTheme.textSecondary, fontSize: 11, height: 1.3),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    height: 1.35,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 TextField(
                   controller: _fileInputController,
                   decoration: InputDecoration(
                     labelText: l10n.sourceFilePath,
-                    prefixIcon: const Icon(Icons.upload_file_rounded, size: 16),
+                    prefixIcon: const Icon(Icons.upload_file_rounded, size: 18),
                   ),
                   onChanged: (val) {
                     if (val.isNotEmpty) {
@@ -803,108 +713,92 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                     }
                   },
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 TextField(
                   controller: _fileOutputController,
                   decoration: InputDecoration(
                     labelText: l10n.targetStealthFile,
-                    prefixIcon: const Icon(Icons.file_download_outlined, size: 16),
+                    prefixIcon: const Icon(Icons.file_download_outlined, size: 18),
                   ),
                 ),
-                const SizedBox(height: 14),
-                ElevatedButton.icon(
+                const SizedBox(height: 16),
+                FilledButton.icon(
                   onPressed: _isEncryptingFile ? null : _handleEncryptFile,
                   icon: _isEncryptingFile
                       ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.enhanced_encryption_rounded, size: 16),
+                      : const Icon(Icons.enhanced_encryption_rounded, size: 18),
                   label: Text(_isEncryptingFile ? l10n.streaming : l10n.encryptFileStream),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: CyberTheme.neonCyan,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    textStyle: const TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.6),
-                  ),
                 ),
                 if (_fileSampleHeaderBytes != null) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   StealthHeaderInspector(
                     headerBytes: _fileSampleHeaderBytes,
-                    title: l10n.isZh
-                        ? '隐蔽容器文件头 (32 字节)'
-                        : 'STEALTH CONTAINER FILE HEADER (32 BYTES)',
                     localeState: l10n,
                   ),
                 ],
                 if (_fileEncryptStatus != null) ...[
                   const SizedBox(height: 12),
                   Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: CyberTheme.bgObsidian,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: CyberTheme.borderSubtle),
+                      color: colorScheme.surfaceContainerLowest,
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       _fileEncryptStatus!,
-                      style: const TextStyle(
-                        color: CyberTheme.neonCyan,
-                        fontSize: 11,
-                        fontFamily: 'monospace',
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
+                      style: M3Theme.mono(context, fontSize: 11),
                     ),
                   ),
                 ],
               ],
             ),
           ),
+        ),
 
-          const SizedBox(height: 16),
+        const SizedBox(height: 16),
 
-          // Section 2: Stream Decrypt File
-          PrecisionGlassCard(
-            variant: PrecisionCardVariant.normal,
-            padding: const EdgeInsets.all(18),
+        // Stream Decrypt Card
+        Card(
+          color: colorScheme.surfaceContainer,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.no_encryption_rounded, size: 16, color: CyberTheme.quantumPurple),
+                    Icon(Icons.no_encryption_rounded, size: 18, color: colorScheme.secondary),
                     const SizedBox(width: 8),
                     Text(
                       l10n.streamDecryptTitle,
-                      style: const TextStyle(
-                        color: CyberTheme.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 TextField(
                   controller: _fileDecryptInputController,
                   decoration: InputDecoration(
                     labelText: l10n.encryptedContainerFile,
-                    prefixIcon: const Icon(Icons.file_present_rounded, size: 16),
+                    prefixIcon: const Icon(Icons.file_present_rounded, size: 18),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 TextField(
                   controller: _fileDecryptOutputController,
                   decoration: InputDecoration(
                     labelText: l10n.restoredOutputFile,
-                    prefixIcon: const Icon(Icons.output_rounded, size: 16),
+                    prefixIcon: const Icon(Icons.output_rounded, size: 18),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
@@ -913,7 +807,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                         controller: _fileKeystoreController,
                         decoration: InputDecoration(
                           labelText: l10n.keystoreOutputFile,
-                          prefixIcon: const Icon(Icons.key_rounded, size: 16),
+                          prefixIcon: const Icon(Icons.key_rounded, size: 18),
                         ),
                       ),
                     ),
@@ -925,96 +819,88 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                         obscureText: true,
                         decoration: InputDecoration(
                           labelText: l10n.masterPassword,
-                          prefixIcon: const Icon(Icons.lock_outline, size: 16),
+                          prefixIcon: const Icon(Icons.lock_outline, size: 18),
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                ElevatedButton.icon(
+                const SizedBox(height: 16),
+                FilledButton.tonalIcon(
                   onPressed: _isDecryptingFile ? null : _handleDecryptFile,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: CyberTheme.quantumPurple,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    textStyle: const TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.6),
-                  ),
                   icon: _isDecryptingFile
                       ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.no_encryption_rounded, size: 16),
+                      : const Icon(Icons.no_encryption_rounded, size: 18),
                   label: Text(_isDecryptingFile ? l10n.streamDecrypting : l10n.decryptFileAndVerify),
                 ),
                 if (_fileDecryptStatus != null) ...[
                   const SizedBox(height: 12),
                   Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: CyberTheme.bgObsidian,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: CyberTheme.borderSubtle),
+                      color: colorScheme.surfaceContainerLowest,
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       _fileDecryptStatus!,
-                      style: const TextStyle(
-                        color: CyberTheme.neonGreen,
-                        fontSize: 11,
-                        fontFamily: 'monospace',
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
+                      style: M3Theme.mono(context, fontSize: 11),
                     ),
                   ),
                 ],
               ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildSecurityArchitectureCard() {
+  Widget _buildSecurityArchitectureCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final l10n = widget.localeState;
 
-    return PrecisionGlassCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.shield_outlined, size: 14, color: CyberTheme.neonCyan),
-              const SizedBox(width: 8),
-              Text(
-                l10n.securityArchitecture,
-                style: const TextStyle(
-                  color: CyberTheme.textPrimary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.8,
+    return Card(
+      color: colorScheme.surfaceContainer,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.shield_outlined, size: 18, color: colorScheme.primary),
+                const SizedBox(width: 8),
+                Text(
+                  l10n.securityArchitecture,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _buildSpecRow('KEM', 'ML-KEM-1024 + X25519 (Hybrid)'),
-          _buildSpecRow('KDF', 'HKDF-SHA3-256 (32B Session Key)'),
-          _buildSpecRow('AEAD', 'XChaCha20Poly1305 (24B Nonce)'),
-          _buildSpecRow('CHUNK', '64 KB Authenticated Chunks'),
-          _buildSpecRow('AAD', '[chunk_idx: u64 LE || is_final: u8]'),
-          _buildSpecRow('HEADER', '32B Blinded Salt (Zero Magic Bytes)'),
-          _buildSpecRow('KEYSTORE', 'Argon2id (m=64MB, t=3, p=4)'),
-        ],
+              ],
+            ),
+            const SizedBox(height: 14),
+            _buildSpecRow(context, 'KEM', 'ML-KEM-1024 + X25519 (Hybrid)'),
+            _buildSpecRow(context, 'KDF', 'HKDF-SHA3-256 (32B Session Key)'),
+            _buildSpecRow(context, 'AEAD', 'XChaCha20Poly1305 (24B Nonce)'),
+            _buildSpecRow(context, 'CHUNK', '64 KB Authenticated Chunks'),
+            _buildSpecRow(context, 'AAD', '[chunk_idx: u64 LE || is_final: u8]'),
+            _buildSpecRow(context, 'HEADER', '32B Blinded Salt (Zero Magic Bytes)'),
+            _buildSpecRow(context, 'KEYSTORE', 'Argon2id (m=64MB, t=3, p=4)'),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildSpecRow(String label, String value) {
+  Widget _buildSpecRow(BuildContext context, String label, String value) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -1023,20 +909,17 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
           Text(
             label,
             style: TextStyle(
-              color: CyberTheme.textMuted.withValues(alpha: 0.8),
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-              fontFamily: 'monospace',
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
           Text(
             value,
-            style: const TextStyle(
-              color: CyberTheme.textSecondary,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              fontFamily: 'monospace',
+            style: M3Theme.mono(
+              context,
+              fontSize: 11,
+              color: colorScheme.onSurface,
             ),
           ),
         ],

@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
-import 'package:pqc_kybe/theme/cyber_theme.dart';
-import 'package:pqc_kybe/widgets/precision_card.dart';
+import 'package:pqc_kybe/theme/m3_theme.dart';
 
 class HexMatrixDisplay extends StatefulWidget {
   final String visualDigestHex;
   final double accumulatedBits;
   final double progress;
   final bool isReady;
-  final LocaleState? localeState;
+  final LocaleState localeState;
 
   const HexMatrixDisplay({
     super.key,
@@ -16,7 +15,7 @@ class HexMatrixDisplay extends StatefulWidget {
     required this.accumulatedBits,
     required this.progress,
     required this.isReady,
-    this.localeState,
+    required this.localeState,
   });
 
   @override
@@ -35,7 +34,7 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
     _lastHex = widget.visualDigestHex;
     _pulseController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 350),
+      duration: const Duration(milliseconds: 300),
     )..addListener(_decayPulses);
   }
 
@@ -94,213 +93,228 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
 
   @override
   Widget build(BuildContext context) {
-    final l10n = widget.localeState ?? LocaleState();
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final l10n = widget.localeState;
     final bytes = _parseBytes(widget.visualDigestHex);
-    final variant = widget.isReady
-        ? PrecisionCardVariant.success
-        : PrecisionCardVariant.normal;
 
-    return PrecisionGlassCard(
-      variant: variant,
-      title: l10n.isZh
-          ? 'SHAKE256 海绵状态扩散 (热力脉冲矩阵)'
-          : 'SHAKE256 SPONGE DIFFUSION (HEATMAP MATRIX)',
-      titleIcon: Icons.grid_view_rounded,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-            decoration: BoxDecoration(
-              color: (widget.isReady ? CyberTheme.emeraldGreen : CyberTheme.neonCyan)
-                  .withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(
-                color: (widget.isReady ? CyberTheme.emeraldGreen : CyberTheme.neonCyan)
-                    .withValues(alpha: 0.4),
-              ),
-            ),
-            child: Text(
-              '${(widget.progress * 100).toStringAsFixed(1)}%',
-              style: CyberTheme.mono(
-                color: widget.isReady ? CyberTheme.emeraldGreen : CyberTheme.neonCyan,
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 4 Rows x 8 Columns Heatmap Matrix Grid
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF04070D),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: CyberTheme.borderSubtle.withValues(alpha: 0.7)),
-            ),
-            child: Column(
-              children: List.generate(4, (rowIdx) {
-                final rowBytes = bytes.sublist(rowIdx * 8, (rowIdx + 1) * 8);
-                final offsetLabel =
-                    '0x${(rowIdx * 8).toRadixString(16).padLeft(2, '0').toUpperCase()}';
-
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2.5),
-                  child: Row(
-                    children: [
-                      // Offset Label
-                      Text(
-                        '$offsetLabel  ',
-                        style: CyberTheme.mono(
-                          color: CyberTheme.textMuted.withValues(alpha: 0.6),
-                          fontSize: 11,
+    return Card(
+      color: colorScheme.surfaceContainer,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Card Header: Title & Progress Chip
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.grid_view_rounded,
+                      size: 20,
+                      color: colorScheme.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.hexMatrixTitle,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
+                        Text(
+                          l10n.hexMatrixSub,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: (widget.isReady ? colorScheme.tertiaryContainer : colorScheme.secondaryContainer),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${(widget.progress * 100).toStringAsFixed(1)}%',
+                    style: M3Theme.mono(
+                      context,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: widget.isReady
+                          ? colorScheme.onTertiaryContainer
+                          : colorScheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
 
-                      // 8 Byte Cells in this row
-                      Expanded(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: List.generate(8, (colIdx) {
-                            final byteIdx = rowIdx * 8 + colIdx;
-                            final byteVal = rowBytes[colIdx];
-                            final pulse = _pulseIntensities[byteIdx];
-                            final isHalf = colIdx == 4;
+            const SizedBox(height: 16),
 
-                            // Pulse interpolation
-                            final cellBg = Color.lerp(
-                              const Color(0xFF090E17),
-                              CyberTheme.neonCyan.withValues(alpha: 0.28),
-                              pulse,
-                            )!;
+            // 4 Rows x 8 Columns Tonal Capsule Grid
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+              ),
+              child: Column(
+                children: List.generate(4, (rowIdx) {
+                  final rowBytes = bytes.sublist(rowIdx * 8, (rowIdx + 1) * 8);
+                  final offsetLabel =
+                      '0x${(rowIdx * 8).toRadixString(16).padLeft(2, '0').toUpperCase()}';
 
-                            final cellBorder = Color.lerp(
-                              const Color(0xFF141F30),
-                              CyberTheme.neonCyan,
-                              pulse,
-                            )!;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3.0),
+                    child: Row(
+                      children: [
+                        // Row Offset
+                        SizedBox(
+                          width: 36,
+                          child: Text(
+                            offsetLabel,
+                            style: M3Theme.mono(
+                              context,
+                              fontSize: 10,
+                              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
 
-                            final textColor = Color.lerp(
-                              CyberTheme.textSecondary,
-                              Colors.white,
-                              pulse,
-                            )!;
+                        // 8 Capsule Cells
+                        Expanded(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: List.generate(8, (colIdx) {
+                              final byteIdx = rowIdx * 8 + colIdx;
+                              final byteVal = rowBytes[colIdx];
+                              final pulse = _pulseIntensities[byteIdx];
+                              final isHalf = colIdx == 4;
 
-                            final hexStr =
-                                byteVal.toRadixString(16).padLeft(2, '0').toUpperCase();
+                              // M3 Tonal Diff Transition
+                              final cellBg = Color.lerp(
+                                colorScheme.surfaceContainerHigh,
+                                colorScheme.primaryContainer,
+                                pulse,
+                              )!;
 
-                            return Row(
-                              children: [
-                                if (isHalf) const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: cellBg,
-                                    borderRadius: BorderRadius.circular(3),
-                                    border: Border.all(color: cellBorder, width: 0.9),
-                                    boxShadow: pulse > 0.05
-                                        ? [
-                                            BoxShadow(
-                                              color: CyberTheme.neonCyan.withValues(
-                                                alpha: 0.3 * pulse,
-                                              ),
-                                              blurRadius: 4,
-                                              spreadRadius: 1,
-                                            ),
-                                          ]
-                                        : null,
-                                  ),
-                                  child: Text(
-                                    hexStr,
-                                    style: CyberTheme.mono(
-                                      color: textColor,
-                                      fontSize: 11,
-                                      fontWeight: pulse > 0.1
-                                          ? FontWeight.bold
-                                          : FontWeight.normal,
+                              final textColor = Color.lerp(
+                                colorScheme.onSurfaceVariant,
+                                colorScheme.onPrimaryContainer,
+                                pulse,
+                              )!;
+
+                              final hexStr =
+                                  byteVal.toRadixString(16).padLeft(2, '0').toUpperCase();
+
+                              return Row(
+                                children: [
+                                  if (isHalf) const SizedBox(width: 8),
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 150),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: cellBg,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      hexStr,
+                                      style: M3Theme.mono(
+                                        context,
+                                        fontSize: 11,
+                                        fontWeight: pulse > 0.1
+                                            ? FontWeight.bold
+                                            : FontWeight.w500,
+                                        color: textColor,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            );
-                          }),
+                                ],
+                              );
+                            }),
+                          ),
                         ),
+                      ],
+                    ),
+                  );
+                }),
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // M3 Linear Progress Bar (10px height, 8px radius)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                height: 10,
+                child: LinearProgressIndicator(
+                  value: widget.progress.clamp(0.0, 1.0),
+                  backgroundColor: colorScheme.surfaceContainerHighest,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    widget.isReady ? colorScheme.tertiary : colorScheme.primary,
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            // Tabular Readout Footer
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '${l10n.accumulatedMinEntropy}: ${widget.accumulatedBits.toStringAsFixed(1)} / 512.0 bits',
+                  style: M3Theme.mono(
+                    context,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                Row(
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: widget.isReady ? colorScheme.tertiary : colorScheme.primary,
+                        shape: BoxShape.circle,
                       ),
-                    ],
-                  ),
-                );
-              }),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          // Linear Precision Bar
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: SizedBox(
-              height: 5,
-              child: LinearProgressIndicator(
-                value: widget.progress.clamp(0.0, 1.0),
-                backgroundColor: const Color(0xFF101726),
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  widget.isReady ? CyberTheme.emeraldGreen : CyberTheme.neonCyan,
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          // Tabular Figures Readout Footer
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '${l10n.isZh ? "保守物理最小熵" : "Conservative Min-Entropy"}: ${widget.accumulatedBits.toStringAsFixed(1)} / 512.0 bits',
-                style: CyberTheme.mono(
-                  color: CyberTheme.textSecondary,
-                  fontSize: 11,
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    width: 5,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: widget.isReady
-                          ? CyberTheme.emeraldGreen
-                          : CyberTheme.amberWarning,
-                      shape: BoxShape.circle,
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    widget.isReady
-                        ? (l10n.isZh ? '熵池饱和已就绪' : 'HARVEST SATURATED')
-                        : (l10n.isZh ? '物理噪声扩散中' : 'DIFFUSING PHYSICAL NOISE'),
-                    style: CyberTheme.mono(
-                      color: widget.isReady
-                          ? CyberTheme.emeraldGreen
-                          : CyberTheme.amberWarning,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.6,
+                    const SizedBox(width: 6),
+                    Text(
+                      widget.isReady
+                          ? (l10n.isZh ? '物理熵饱和就绪' : 'HARVEST SATURATED')
+                          : (l10n.isZh ? '海绵吸收扩散中' : 'ABSORBING DIFFUSION'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: widget.isReady ? colorScheme.tertiary : colorScheme.primary,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

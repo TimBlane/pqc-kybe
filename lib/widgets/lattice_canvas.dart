@@ -2,19 +2,18 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
-import 'package:pqc_kybe/theme/cyber_theme.dart';
-import 'package:pqc_kybe/widgets/entropy_sparkline.dart';
+import 'package:pqc_kybe/theme/m3_theme.dart';
 
 class LatticeEntropyCanvas extends StatefulWidget {
   final void Function(EntropyStatus status) onEntropyUpdate;
   final bool isReady;
-  final LocaleState? localeState;
+  final LocaleState localeState;
 
   const LatticeEntropyCanvas({
     super.key,
     required this.onEntropyUpdate,
     required this.isReady,
-    this.localeState,
+    required this.localeState,
   });
 
   @override
@@ -28,7 +27,7 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
 
   final List<_TrailPoint> _points = [];
   final List<_SparkParticle> _sparks = [];
-  final List<double> _deltaHistory = List.filled(40, 0.0, growable: true);
+  final List<double> _deltaHistory = List.filled(50, 0.0, growable: true);
 
   Offset? _pointerPos;
   double _lastBits = 0.0;
@@ -39,7 +38,6 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
   @override
   void initState() {
     super.initState();
-    // 120Hz continuous refresh loop for fluid trail decay and particle physics
     _ticker = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 1),
@@ -61,93 +59,77 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
     // Decay trail points (600ms)
     _points.removeWhere((p) => (now - p.timestampUs) > 600000);
 
-    // Update & decay sparks
+    // Update spark particles
     for (int i = _sparks.length - 1; i >= 0; i--) {
       final s = _sparks[i];
-      final age = (now - s.birthUs) / 400000.0; // 400ms life
-      if (age >= 1.0) {
+      s.life -= 0.04;
+      s.x += s.vx;
+      s.y += s.vy;
+      s.vx *= 0.92;
+      s.vy *= 0.92;
+      if (s.life <= 0) {
         _sparks.removeAt(i);
-      } else {
-        s.position += s.velocity;
-        s.life = 1.0 - age;
       }
     }
 
     if (mounted) setState(() {});
   }
 
-  void _spawnSparks(Offset pos, Color color, int count) {
-    final rand = Random();
-    final now = _stopwatch.elapsedMicroseconds;
-    for (int i = 0; i < count; i++) {
-      final angle = rand.nextDouble() * 2 * pi;
-      final speed = 1.5 + rand.nextDouble() * 4.0;
-      _sparks.add(_SparkParticle(
-        position: pos,
-        velocity: Offset(cos(angle) * speed, sin(angle) * speed),
-        color: color,
-        birthUs: now,
-        size: 1.5 + rand.nextDouble() * 2.0,
-      ));
-    }
-  }
-
   void _handlePointerEvent(PointerEvent event) {
     final pos = event.localPosition;
-    final ts = _stopwatch.elapsedMicroseconds;
-    final pressure = event.pressure > 0.0 ? event.pressure : 1.0;
+    final now = _stopwatch.elapsedMicroseconds;
     _pointerPos = pos;
 
+    // Calculate velocity for spark emission on sharp turns
+    if (_points.length >= 2) {
+      final prev = _points.last.position;
+      final dist = (pos - prev).distance;
+      if (dist > 18) {
+        // Emit subtle particles
+        final angle = (pos - prev).direction;
+        final rnd = Random();
+        for (int i = 0; i < 2; i++) {
+          final pAngle = angle + (rnd.nextDouble() - 0.5) * 1.5;
+          final speed = rnd.nextDouble() * 3 + 1;
+          _sparks.add(_SparkParticle(
+            x: pos.dx,
+            y: pos.dy,
+            vx: cos(pAngle) * speed,
+            vy: sin(pAngle) * speed,
+            life: 1.0,
+            radius: rnd.nextDouble() * 2 + 1.2,
+          ));
+        }
+      }
+    }
+
+    _points.add(_TrailPoint(position: pos, timestampUs: now));
+
+    final pressure = event.pressure.clamp(0.0, 1.0);
     try {
       final status = pushPhysicalEvent(
         x: pos.dx,
         y: pos.dy,
-        timestampUs: BigInt.from(ts),
+        timestampUs: BigInt.from(now),
         pressure: pressure,
         gyroX: 0.0,
         gyroY: 0.0,
         gyroZ: 0.0,
       );
 
-      final deltaBits = max(0.0, status.accumulatedBits - _lastBits);
-      _currentDelta = deltaBits;
-      _lastBits = status.accumulatedBits;
       _eventCount++;
+      final delta = status.accumulatedBits - _lastBits;
+      _lastBits = status.accumulatedBits;
+      _currentDelta = delta > 0 ? delta : 0.0;
 
-      // Record sparkline history (cap at 80 items)
-      _deltaHistory.add(deltaBits);
-      if (_deltaHistory.length > 80) {
-        _deltaHistory.removeAt(0);
+      if (_deltaHistory.length >= 50) _deltaHistory.removeAt(0);
+      _deltaHistory.add(_currentDelta);
+
+      // Warning when delta bits is very low (<0.01) over consecutive events
+      if (_eventCount % 4 == 0) {
+        final recentAvg = _deltaHistory.sublist(max(0, _deltaHistory.length - 12)).reduce((a, b) => a + b) / 12;
+        _isLowEntropyMotion = recentAvg < 0.012 && !widget.isReady;
       }
-
-      // Detect robotic/uniform linear motion with low entropy increment
-      if (_eventCount > 10 && deltaBits < 0.012) {
-        _isLowEntropyMotion = true;
-      } else {
-        _isLowEntropyMotion = false;
-      }
-
-      final color = _isLowEntropyMotion
-          ? CyberTheme.amberWarning
-          : widget.isReady
-              ? CyberTheme.emeraldGreen
-              : CyberTheme.neonCyan;
-
-      // Check sharp curvature to spawn particle bursts
-      if (_points.length >= 2) {
-        final pPrev = _points.last.position;
-        final dist = (pos - pPrev).distance;
-        if (dist > 18.0) {
-          _spawnSparks(pos, color, 3);
-        }
-      }
-
-      _points.add(_TrailPoint(
-        position: pos,
-        timestampUs: ts,
-        color: color,
-        pressure: pressure,
-      ));
 
       widget.onEntropyUpdate(status);
     } catch (_) {
@@ -157,31 +139,27 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
 
   @override
   Widget build(BuildContext context) {
-    final l10n = widget.localeState ?? LocaleState();
-    final borderColor = widget.isReady
-        ? CyberTheme.emeraldGreen
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final l10n = widget.localeState;
+
+    final Color statusColor = widget.isReady
+        ? colorScheme.tertiary
         : _isLowEntropyMotion
-            ? CyberTheme.amberWarning
-            : CyberTheme.neonCyan;
+            ? colorScheme.error
+            : colorScheme.primary;
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF06090F),
-        borderRadius: BorderRadius.circular(12),
+        color: colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(28),
         border: Border.all(
-          color: borderColor.withValues(alpha: widget.isReady ? 0.7 : 0.4),
-          width: 1.2,
+          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+          width: 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: borderColor.withValues(alpha: 0.07),
-            blurRadius: 20,
-            spreadRadius: 2,
-          ),
-        ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(28),
         child: MouseRegion(
           onExit: (_) {
             _pointerPos = null;
@@ -197,287 +175,341 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
               if (mounted) setState(() {});
             },
             child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // 1. Lattice Distortion & Ribbon Spline Canvas
-              CustomPaint(
-                painter: _LatticeCanvasPainter(
-                  pointerPos: _pointerPos,
-                  points: List.of(_points),
-                  sparks: List.of(_sparks),
-                  nowUs: _stopwatch.elapsedMicroseconds,
-                  isWarning: _isLowEntropyMotion,
-                  isReady: widget.isReady,
+              fit: StackFit.expand,
+              children: [
+                // 1. M3 Lattice Gravitational Canvas
+                CustomPaint(
+                  painter: _M3LatticeCanvasPainter(
+                    pointerPos: _pointerPos,
+                    points: List.of(_points),
+                    sparks: List.of(_sparks),
+                    colorScheme: colorScheme,
+                    isWarning: _isLowEntropyMotion,
+                    isReady: widget.isReady,
+                    nowUs: _stopwatch.elapsedMicroseconds,
+                  ),
                 ),
-              ),
 
-              // 2. Top Header HUD
-              Positioned(
-                top: 14,
-                left: 16,
-                right: 16,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF080D16).withValues(alpha: 0.9),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: borderColor.withValues(alpha: 0.5)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: borderColor,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: borderColor.withValues(alpha: 0.8),
-                                  blurRadius: 6,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            widget.isReady
-                                ? (l10n.isZh ? '格点晶格已饱和 (≥ 512 比特)' : 'LATTICE FIELD SATURATED (≥ 512 BITS)')
-                                : _isLowEntropyMotion
-                                    ? (l10n.isZh ? '⚠ 检测到机械匀速直线 (请做无规则变速曲线)' : '⚠ LINEAR TRAJECTORY DETECTED (MOVE ERRATICALLY)')
-                                    : (l10n.isZh ? 'ML-KEM 格基引力场 (120Hz 实时高频采集)' : 'ML-KEM LATTICE GRAVITY FIELD (120Hz ACTIVE)'),
-                            style: CyberTheme.mono(
-                              color: borderColor,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      l10n.nonLinearTip,
-                      style: CyberTheme.mono(
-                        color: CyberTheme.textMuted.withValues(alpha: 0.7),
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // 3. Bottom Corner Oscilloscope Sparkline
-              Positioned(
-                bottom: 12,
-                left: 16,
-                child: EntropySparkline(
-                  deltaHistory: _deltaHistory,
-                  isWarning: _isLowEntropyMotion,
-                  currentDelta: _currentDelta,
-                ),
-              ),
-
-              // 4. Center Guidance when Idle
-              if (_points.isEmpty && !widget.isReady)
-                Center(
-                  child: Column(
+                // 2. Top-Left Status Indicator Badge
+                Positioned(
+                  top: 16,
+                  left: 20,
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        Icons.blur_on_rounded,
-                        size: 44,
-                        color: CyberTheme.neonCyan.withValues(alpha: 0.4),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        l10n.swipeCanvasGuidance,
-                        style: CyberTheme.mono(
-                          color: CyberTheme.neonCyan.withValues(alpha: 0.75),
-                          fontSize: 12,
-                          letterSpacing: 1.2,
-                          fontWeight: FontWeight.bold,
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: statusColor.withValues(alpha: 0.35),
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: statusColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              widget.isReady
+                                  ? (l10n.isZh ? '物理熵饱和就绪 (≥ 512 比特)' : 'ENTROPY SATURATED (≥ 512 BITS)')
+                                  : _isLowEntropyMotion
+                                      ? (l10n.isZh ? '⚠ 机械匀速轨迹惩罚中 (请做变速曲线)' : '⚠ LINEAR MOTION DETECTED')
+                                      : (l10n.isZh ? '120Hz 物理格基微秒采样' : '120Hz LATTICE CONTINUOUS SAMPLING'),
+                              style: TextStyle(
+                                color: statusColor,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 5),
+                    ],
+                  ),
+                ),
+
+                // 3. Bottom Embedded Rate Sparkline & Status HUD
+                Positioned(
+                  bottom: 16,
+                  left: 20,
+                  right: 20,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      // Rate Sparkline
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainer.withValues(alpha: 0.8),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 80,
+                              height: 22,
+                              child: CustomPaint(
+                                painter: _SparklinePainter(
+                                  data: _deltaHistory,
+                                  color: statusColor,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              '+${_currentDelta.toStringAsFixed(2)} b/e',
+                              style: M3Theme.mono(
+                                context,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: statusColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Hint Text
                       Text(
-                        l10n.canvasSubGuidance,
-                        style: CyberTheme.mono(
-                          color: CyberTheme.textMuted.withValues(alpha: 0.8),
+                        l10n.nonLinearTip,
+                        style: TextStyle(
+                          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
                           fontSize: 11,
                         ),
                       ),
                     ],
                   ),
                 ),
-            ],
+
+                // 4. Idle Guide
+                if (_points.isEmpty && !widget.isReady)
+                  Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.touch_app_rounded,
+                          size: 36,
+                          color: colorScheme.primary.withValues(alpha: 0.5),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          l10n.swipeCanvasGuidance,
+                          style: TextStyle(
+                            color: colorScheme.onSurface,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          l10n.canvasSubGuidance,
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
   }
 }
 
 class _TrailPoint {
   final Offset position;
   final int timestampUs;
-  final Color color;
-  final double pressure;
-
-  _TrailPoint({
-    required this.position,
-    required this.timestampUs,
-    required this.color,
-    required this.pressure,
-  });
+  _TrailPoint({required this.position, required this.timestampUs});
 }
 
 class _SparkParticle {
-  Offset position;
-  Offset velocity;
-  Color color;
-  int birthUs;
-  double size;
-  double life = 1.0;
-
+  double x;
+  double y;
+  double vx;
+  double vy;
+  double life;
+  double radius;
   _SparkParticle({
-    required this.position,
-    required this.velocity,
-    required this.color,
-    required this.birthUs,
-    required this.size,
+    required this.x,
+    required this.y,
+    required this.vx,
+    required this.vy,
+    required this.life,
+    required this.radius,
   });
 }
 
-class _LatticeCanvasPainter extends CustomPainter {
+class _M3LatticeCanvasPainter extends CustomPainter {
   final Offset? pointerPos;
   final List<_TrailPoint> points;
   final List<_SparkParticle> sparks;
-  final int nowUs;
+  final ColorScheme colorScheme;
   final bool isWarning;
   final bool isReady;
+  final int nowUs;
 
-  _LatticeCanvasPainter({
+  _M3LatticeCanvasPainter({
     required this.pointerPos,
     required this.points,
     required this.sparks,
-    required this.nowUs,
+    required this.colorScheme,
     required this.isWarning,
     required this.isReady,
+    required this.nowUs,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    const spacing = 28.0;
-    const influenceRadius = 120.0;
+    const double spacing = 28.0;
+    const double maxDist = 120.0;
 
-    final baseNodeColor = const Color(0xFF131C2C).withValues(alpha: 0.45);
-    final glowColor = isReady
-        ? CyberTheme.emeraldGreen
-        : isWarning
-            ? CyberTheme.amberWarning
-            : CyberTheme.neonCyan;
+    final dotBaseColor = colorScheme.outlineVariant.withValues(alpha: 0.35);
+    final dotActiveColor = isWarning
+        ? colorScheme.error
+        : isReady
+            ? colorScheme.tertiary
+            : colorScheme.primary;
 
-    // 1. Draw Lattice Nodes with Radial Gravity Distortion
-    final nodePaint = Paint();
-    final pPos = pointerPos;
+    final dotPaint = Paint()..style = PaintingStyle.fill;
 
-    for (double x = 14; x < size.width; x += spacing) {
-      for (double y = 14; y < size.height; y += spacing) {
-        var drawPos = Offset(x, y);
-        var radius = 1.1;
-        var nodeCol = baseNodeColor;
+    // 1. Draw 28px Lattice Grid with Gravitational Displacement
+    final cols = (size.width / spacing).ceil() + 1;
+    final rows = (size.height / spacing).ceil() + 1;
 
-        if (pPos != null) {
-          final diff = drawPos - pPos;
-          final dist = diff.distance;
+    for (int r = 0; r < rows; r++) {
+      for (int c = 0; c < cols; c++) {
+        final origin = Offset(c * spacing, r * spacing);
+        Offset renderPos = origin;
+        Color dotColor = dotBaseColor;
+        double radius = 1.6;
 
-          if (dist < influenceRadius && dist > 0.1) {
-            final factor = (1.0 - (dist / influenceRadius));
-            final displacement = (diff / dist) * (14.0 * factor * factor);
-            drawPos += displacement;
+        if (pointerPos != null) {
+          final dist = (origin - pointerPos!).distance;
+          if (dist < maxDist) {
+            final factor = (1.0 - (dist / maxDist));
+            final displacement = factor * factor * 16.0;
+            final angle = (origin - pointerPos!).direction;
 
-            nodeCol = Color.lerp(baseNodeColor, glowColor, factor * 0.95)!;
-            radius = 1.1 + (2.4 * factor);
+            renderPos = Offset(
+              origin.dx + cos(angle) * displacement,
+              origin.dy + sin(angle) * displacement,
+            );
 
-            // Connect neighboring distorted nodes
-            if (factor > 0.5) {
-              final linkPaint = Paint()
-                ..color = glowColor.withValues(alpha: factor * 0.15)
-                ..strokeWidth = 0.8;
-              canvas.drawLine(drawPos, pPos, linkPaint);
-            }
+            dotColor = Color.lerp(dotBaseColor, dotActiveColor, factor)!;
+            radius = 1.6 + factor * 2.2;
           }
         }
 
-        nodePaint.color = nodeCol;
-        canvas.drawCircle(drawPos, radius, nodePaint);
+        dotPaint.color = dotColor;
+        canvas.drawCircle(renderPos, radius, dotPaint);
       }
     }
 
-    // 2. Draw Multi-Layer Spline Ribbon Trail
+    // 2. Draw Smooth Spline Fluid Ribbon
     if (points.length >= 2) {
-      // Build smooth Catmull-Rom / Quadratic Bezier Path
-      final path = Path();
-      path.moveTo(points.first.position.dx, points.first.position.dy);
+      final trailColor = isWarning
+          ? colorScheme.error
+          : isReady
+              ? colorScheme.tertiary
+              : colorScheme.primary;
 
-      for (int i = 1; i < points.length; i++) {
-        final p0 = points[i - 1].position;
-        final p1 = points[i].position;
-        final mid = (p0 + p1) / 2;
-        path.quadraticBezierTo(p0.dx, p0.dy, mid.dx, mid.dy);
+      for (int i = 0; i < points.length - 1; i++) {
+        final p0 = points[i];
+        final p1 = points[i + 1];
+        final age = (nowUs - p0.timestampUs).clamp(0, 600000);
+        final life = (1.0 - (age / 600000)).clamp(0.0, 1.0);
+
+        final strokePaint = Paint()
+          ..color = trailColor.withValues(alpha: 0.7 * life)
+          ..strokeWidth = 3.0 * life + 1.0
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke;
+
+        canvas.drawLine(p0.position, p1.position, strokePaint);
       }
-      path.lineTo(points.last.position.dx, points.last.position.dy);
-
-      // Layer A: Outer Wide Ambient Glow
-      final outerGlowPaint = Paint()
-        ..color = glowColor.withValues(alpha: 0.28)
-        ..strokeWidth = 14.0
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
-      canvas.drawPath(path, outerGlowPaint);
-
-      // Layer B: Main Neon Ribbon
-      final ribbonPaint = Paint()
-        ..color = glowColor.withValues(alpha: 0.85)
-        ..strokeWidth = 4.2
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-      canvas.drawPath(path, ribbonPaint);
-
-      // Layer C: High-Energy Filament Core
-      final corePaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.9)
-        ..strokeWidth = 1.5
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-      canvas.drawPath(path, corePaint);
     }
 
     // 3. Draw Spark Particles
     for (final s in sparks) {
-      final sparkAlpha = (s.life * 255).clamp(0, 255).toInt();
-      final pColor = s.color.withAlpha(sparkAlpha);
-
-      final sparkGlow = Paint()
-        ..color = pColor.withValues(alpha: s.life * 0.5)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
-      canvas.drawCircle(s.position, s.size * 1.8 * s.life, sparkGlow);
-
-      final sparkCore = Paint()..color = Colors.white.withAlpha(sparkAlpha);
-      canvas.drawCircle(s.position, s.size * 0.8 * s.life, sparkCore);
+      final sparkColor = isWarning ? colorScheme.error : colorScheme.primary;
+      final sparkPaint = Paint()
+        ..color = sparkColor.withValues(alpha: s.life.clamp(0.0, 1.0))
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(Offset(s.x, s.y), s.radius * s.life, sparkPaint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _LatticeCanvasPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _M3LatticeCanvasPainter oldDelegate) => true;
+}
+
+class _SparklinePainter extends CustomPainter {
+  final List<double> data;
+  final Color color;
+
+  _SparklinePainter({required this.data, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (data.isEmpty) return;
+
+    final maxVal = max(0.08, data.reduce(max));
+    final path = Path();
+    final fillPath = Path();
+
+    final stepX = size.width / (data.length - 1);
+
+    for (int i = 0; i < data.length; i++) {
+      final normY = (data[i] / maxVal).clamp(0.0, 1.0);
+      final x = i * stepX;
+      final y = size.height - (normY * size.height * 0.85) - 2;
+
+      if (i == 0) {
+        path.moveTo(x, y);
+        fillPath.moveTo(x, size.height);
+        fillPath.lineTo(x, y);
+      } else {
+        path.lineTo(x, y);
+        fillPath.lineTo(x, y);
+      }
+    }
+
+    fillPath.lineTo(size.width, size.height);
+    fillPath.close();
+
+    final fillPaint = Paint()
+      ..color = color.withValues(alpha: 0.15)
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(fillPath, fillPaint);
+
+    final linePaint = Paint()
+      ..color = color
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(path, linePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparklinePainter oldDelegate) => true;
 }
