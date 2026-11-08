@@ -443,6 +443,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
           fontSize: 12,
           letterSpacing: 0.8,
           fontFamily: 'monospace',
+          fontFamilyFallback: CyberTheme.fontFallbacks,
         ),
         tabs: [
           Tab(

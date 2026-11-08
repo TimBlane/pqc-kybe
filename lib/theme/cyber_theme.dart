@@ -32,6 +32,15 @@ class CyberTheme {
   static const Color cyberRed = crimsonRed;
   static const Color neonGreen = emeraldGreen;
 
+  /// Global fallback fonts for full CJK (Chinese / Japanese / Korean) support on Linux & Windows
+  static const List<String> fontFallbacks = [
+    'Microsoft YaHei',
+    '微软雅黑',
+    'Noto Sans CJK SC',
+    'WenQuanYi Micro Hei',
+    'sans-serif',
+  ];
+
   /// High-precision tabular figures monospace text style for stable real-time metric rendering.
   static TextStyle mono({
     double fontSize = 13,
@@ -42,6 +51,7 @@ class CyberTheme {
   }) {
     return TextStyle(
       fontFamily: 'monospace',
+      fontFamilyFallback: fontFallbacks,
       fontFeatures: const [FontFeature.tabularFigures()],
       fontSize: fontSize,
       color: color,
@@ -63,11 +73,20 @@ class CyberTheme {
         error: crimsonRed,
       ),
       fontFamily: 'Roboto',
+      fontFamilyFallback: fontFallbacks,
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: obsidianSurface,
-        labelStyle: const TextStyle(color: textSecondary, fontSize: 13),
-        hintStyle: TextStyle(color: textMuted.withValues(alpha: 0.6), fontSize: 13),
+        labelStyle: const TextStyle(
+          color: textSecondary,
+          fontSize: 13,
+          fontFamilyFallback: fontFallbacks,
+        ),
+        hintStyle: TextStyle(
+          color: textMuted.withValues(alpha: 0.6),
+          fontSize: 13,
+          fontFamilyFallback: fontFallbacks,
+        ),
         prefixIconColor: textMuted,
         suffixIconColor: textMuted,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -93,6 +112,7 @@ class CyberTheme {
             fontWeight: FontWeight.bold,
             letterSpacing: 0.5,
             fontSize: 13,
+            fontFamilyFallback: fontFallbacks,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         ),
@@ -106,6 +126,7 @@ class CyberTheme {
             fontWeight: FontWeight.bold,
             letterSpacing: 0.5,
             fontSize: 13,
+            fontFamilyFallback: fontFallbacks,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         ),
