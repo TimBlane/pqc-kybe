@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
+import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/theme/cyber_theme.dart';
 import 'package:pqc_kybe/widgets/precision_card.dart';
 
@@ -8,18 +9,21 @@ import 'package:pqc_kybe/widgets/precision_card.dart';
 /// Post-Quantum Hybrid Identity (ML-KEM-1024 + X25519).
 class HolographicKeycard extends StatelessWidget {
   final IdentityState identityState;
+  final LocaleState? localeState;
   final VoidCallback? onLock;
   final VoidCallback? onLoadKeystore;
 
   const HolographicKeycard({
     super.key,
     required this.identityState,
+    this.localeState,
     this.onLock,
     this.onLoadKeystore,
   });
 
   @override
   Widget build(BuildContext context) {
+    final l10n = localeState ?? LocaleState();
     final hasId = identityState.hasIdentity;
     final fp = identityState.fullFingerprint;
 
@@ -42,9 +46,9 @@ class HolographicKeycard extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'PQC HARDWARE KEYCARD',
-                        style: TextStyle(
+                      Text(
+                        l10n.cardTitle,
+                        style: const TextStyle(
                           color: CyberTheme.textPrimary,
                           fontSize: 12,
                           fontWeight: FontWeight.w900,
@@ -53,7 +57,7 @@ class HolographicKeycard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        hasId ? 'ACTIVE ENCLAVE SESSION' : 'NO IDENTITY MOUNTED',
+                        hasId ? l10n.activeEnclaveSession : l10n.noIdentityMountedCard,
                         style: TextStyle(
                           color: hasId ? CyberTheme.neonCyan : CyberTheme.textMuted,
                           fontSize: 10,
@@ -103,7 +107,7 @@ class HolographicKeycard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      hasId ? 'SEALED RAM' : 'IDLE',
+                      hasId ? l10n.sealedRam : l10n.idleStatus,
                       style: TextStyle(
                         color: hasId ? CyberTheme.neonGreen : CyberTheme.textMuted,
                         fontSize: 10,
@@ -145,7 +149,7 @@ class HolographicKeycard extends StatelessWidget {
                     const SizedBox(height: 8),
                     // Keystore Path
                     Text(
-                      'KEYSTORE STORAGE',
+                      l10n.keystoreStorage,
                       style: TextStyle(
                         color: CyberTheme.textMuted.withValues(alpha: 0.7),
                         fontSize: 9,
@@ -193,7 +197,7 @@ class HolographicKeycard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'SHA3-256 IDENTITY FINGERPRINT',
+                      l10n.sha3FingerprintTitle,
                       style: TextStyle(
                         color: CyberTheme.textMuted.withValues(alpha: 0.8),
                         fontSize: 9,
@@ -206,22 +210,22 @@ class HolographicKeycard extends StatelessWidget {
                         onTap: () {
                           Clipboard.setData(ClipboardData(text: fp));
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Fingerprint copied to clipboard'),
-                              duration: Duration(seconds: 2),
+                            SnackBar(
+                              content: Text(l10n.fpCopied),
+                              duration: const Duration(seconds: 2),
                             ),
                           );
                         },
                         borderRadius: BorderRadius.circular(4),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                           child: Row(
                             children: [
-                              Icon(Icons.copy_rounded, size: 12, color: CyberTheme.neonCyan),
-                              SizedBox(width: 4),
+                              const Icon(Icons.copy_rounded, size: 12, color: CyberTheme.neonCyan),
+                              const SizedBox(width: 4),
                               Text(
-                                'COPY',
-                                style: TextStyle(
+                                l10n.copy,
+                                style: const TextStyle(
                                   color: CyberTheme.neonCyan,
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
@@ -263,14 +267,14 @@ class HolographicKeycard extends StatelessWidget {
                         text: IdentityState.bytesToHex(identityState.publicKeyBytes!),
                       ));
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Full 1600-byte Public Key Hex copied'),
-                          duration: Duration(seconds: 2),
+                        SnackBar(
+                          content: Text(l10n.fullPkHexCopied),
+                          duration: const Duration(seconds: 2),
                         ),
                       );
                     },
                     icon: const Icon(Icons.key_outlined, size: 14),
-                    label: const Text('COPY 1600B PUBLIC KEY'),
+                    label: Text(l10n.copy1600bPubKey),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: CyberTheme.neonCyan,
                       side: BorderSide(color: CyberTheme.neonCyan.withValues(alpha: 0.3)),
@@ -285,7 +289,7 @@ class HolographicKeycard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 IconButton(
-                  tooltip: 'Lock Identity Session',
+                  tooltip: l10n.lockIdentitySession,
                   onPressed: onLock ?? () => identityState.lockIdentity(),
                   icon: const Icon(Icons.lock_rounded, size: 16, color: CyberTheme.cyberRed),
                   style: IconButton.styleFrom(
@@ -299,7 +303,7 @@ class HolographicKeycard extends StatelessWidget {
                   child: OutlinedButton.icon(
                     onPressed: onLoadKeystore,
                     icon: const Icon(Icons.file_open_outlined, size: 14),
-                    label: const Text('UNLOCK EXISTING KEYSTORE'),
+                    label: Text(l10n.unlockExistingKeystore),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: CyberTheme.textPrimary,
                       side: const BorderSide(color: CyberTheme.borderSubtle),

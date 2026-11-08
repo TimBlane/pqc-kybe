@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
+import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/theme/cyber_theme.dart';
 import 'package:pqc_kybe/widgets/hex_matrix_display.dart';
 import 'package:pqc_kybe/widgets/lattice_canvas.dart';
@@ -9,8 +10,13 @@ import 'package:pqc_kybe/widgets/precision_card.dart';
 
 class EntropyForgeScreen extends StatefulWidget {
   final IdentityState identityState;
+  final LocaleState localeState;
 
-  const EntropyForgeScreen({super.key, required this.identityState});
+  const EntropyForgeScreen({
+    super.key,
+    required this.identityState,
+    required this.localeState,
+  });
 
   @override
   State<EntropyForgeScreen> createState() => _EntropyForgeScreenState();
@@ -57,6 +63,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
   }
 
   Future<void> _showForgeDialog() async {
+    final l10n = widget.localeState;
     final passwordController = TextEditingController();
     final confirmController = TextEditingController();
     final pathController = TextEditingController(text: 'my_identity.kybe');
@@ -92,23 +99,23 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                         child: const Icon(Icons.shield_rounded, color: CyberTheme.neonCyan, size: 20),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'FORGE POST-QUANTUM IDENTITY',
-                              style: TextStyle(
+                              l10n.forgeDialogTitle,
+                              style: const TextStyle(
                                 color: CyberTheme.textPrimary,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.8,
                               ),
                             ),
-                            SizedBox(height: 2),
+                            const SizedBox(height: 2),
                             Text(
-                              'ML-KEM-1024 + X25519 Keystore Envelope',
-                              style: TextStyle(
+                              l10n.forgeDialogSub,
+                              style: const TextStyle(
                                 color: CyberTheme.textMuted,
                                 fontSize: 11,
                               ),
@@ -119,17 +126,17 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Physical entropy reached 512 bits. The seed will be locked in RAM with mlock, mixed with 64 bytes of OsRng, and sealed into an Argon2id + XChaCha20Poly1305 keystore envelope.',
-                    style: TextStyle(color: CyberTheme.textSecondary, fontSize: 12, height: 1.4),
+                  Text(
+                    l10n.forgeDialogDesc,
+                    style: const TextStyle(color: CyberTheme.textSecondary, fontSize: 12, height: 1.4),
                   ),
                   const SizedBox(height: 18),
                   TextField(
                     controller: pathController,
-                    decoration: const InputDecoration(
-                      labelText: 'Keystore Output File (.kybe)',
+                    decoration: InputDecoration(
+                      labelText: l10n.keystoreOutputFile,
                       hintText: 'my_identity.kybe',
-                      prefixIcon: Icon(Icons.save_outlined, size: 18),
+                      prefixIcon: const Icon(Icons.save_outlined, size: 18),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -137,7 +144,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                     controller: passwordController,
                     obscureText: obscure,
                     decoration: InputDecoration(
-                      labelText: 'Master Protection Password',
+                      labelText: l10n.masterPassword,
                       prefixIcon: const Icon(Icons.lock_outline, size: 18),
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -152,9 +159,9 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                   TextField(
                     controller: confirmController,
                     obscureText: obscure,
-                    decoration: const InputDecoration(
-                      labelText: 'Confirm Password',
-                      prefixIcon: Icon(Icons.check_circle_outline, size: 18),
+                    decoration: InputDecoration(
+                      labelText: l10n.confirmPassword,
+                      prefixIcon: const Icon(Icons.check_circle_outline, size: 18),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -167,15 +174,15 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                         color: CyberTheme.quantumPurple.withValues(alpha: 0.35),
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.security_rounded, size: 16, color: Color(0xFFD8B4FE)),
-                        SizedBox(width: 8),
+                        const Icon(Icons.security_rounded, size: 16, color: Color(0xFFD8B4FE)),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Zero-Plaintext Policy: Passwords are sent directly as UTF-8 bytes to Rust and immediately zeroized in place.',
-                            style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, height: 1.3),
+                            l10n.zeroPlaintextPolicy,
+                            style: const TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, height: 1.3),
                           ),
                         ),
                       ],
@@ -191,7 +198,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                           foregroundColor: CyberTheme.textMuted,
                           side: const BorderSide(color: CyberTheme.borderSubtle),
                         ),
-                        child: const Text('CANCEL'),
+                        child: Text(l10n.cancel),
                       ),
                       const SizedBox(width: 12),
                       ElevatedButton.icon(
@@ -202,19 +209,19 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
 
                           if (path.isEmpty) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Please specify a keystore path')),
+                              SnackBar(content: Text(l10n.specifyKeystorePath)),
                             );
                             return;
                           }
                           if (pw.isEmpty) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Password cannot be empty')),
+                              SnackBar(content: Text(l10n.passwordEmpty)),
                             );
                             return;
                           }
                           if (pw != confirm) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Passwords do not match')),
+                              SnackBar(content: Text(l10n.passwordsDoNotMatch)),
                             );
                             return;
                           }
@@ -227,7 +234,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                           await _executeForge(path, utf8.encode(pw));
                         },
                         icon: const Icon(Icons.auto_awesome_rounded, size: 16),
-                        label: const Text('FORGE IDENTITY'),
+                        label: Text(l10n.forgeIdentity),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: CyberTheme.neonCyan,
                           foregroundColor: Colors.black,
@@ -269,6 +276,8 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
   }
 
   void _showSuccessDialog(PublicKeyInfo info, String path) {
+    final l10n = widget.localeState;
+
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
@@ -294,31 +303,31 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                       child: const Icon(Icons.check_circle_rounded, color: CyberTheme.neonGreen, size: 22),
                     ),
                     const SizedBox(width: 12),
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'IDENTITY FORGED SUCCESSFULLY',
-                          style: TextStyle(
+                          l10n.identityForgedSuccess,
+                          style: const TextStyle(
                             color: CyberTheme.textPrimary,
                             fontSize: 13,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.8,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
-                          'Secured with Argon2id + XChaCha20Poly1305',
-                          style: TextStyle(color: CyberTheme.neonGreen, fontSize: 11),
+                          l10n.securedWithArgon2,
+                          style: const TextStyle(color: CyberTheme.neonGreen, fontSize: 11),
                         ),
                       ],
                     ),
                   ],
                 ),
                 const SizedBox(height: 18),
-                const Text(
-                  'Saved Keystore:',
-                  style: TextStyle(color: CyberTheme.textMuted, fontSize: 11, fontWeight: FontWeight.bold),
+                Text(
+                  l10n.savedKeystore,
+                  style: const TextStyle(color: CyberTheme.textMuted, fontSize: 11, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 SelectableText(
@@ -331,9 +340,9 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Hybrid Public Key (1600 Bytes: X25519 + ML-KEM-1024):',
-                  style: TextStyle(color: CyberTheme.textMuted, fontSize: 11, fontWeight: FontWeight.bold),
+                Text(
+                  l10n.hybridPkLabel,
+                  style: const TextStyle(color: CyberTheme.textMuted, fontSize: 11, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 Container(
@@ -354,9 +363,9 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'SHA3-256 Fingerprint:',
-                  style: TextStyle(color: CyberTheme.textMuted, fontSize: 11, fontWeight: FontWeight.bold),
+                Text(
+                  l10n.fullFingerprintLabel,
+                  style: const TextStyle(color: CyberTheme.textMuted, fontSize: 11, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 Container(
@@ -386,7 +395,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                         backgroundColor: CyberTheme.neonGreen,
                         foregroundColor: Colors.black,
                       ),
-                      child: const Text('ACTIVATE IN WORKSTATION'),
+                      child: Text(l10n.activateInWorkstation),
                     ),
                   ],
                 ),
@@ -399,6 +408,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
   }
 
   Future<void> _showLoadKeystoreDialog() async {
+    final l10n = widget.localeState;
     final pathController = TextEditingController(text: 'my_identity.kybe');
     final passwordController = TextEditingController();
     bool obscure = true;
@@ -429,9 +439,9 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                         child: const Icon(Icons.key_rounded, color: CyberTheme.quantumPurple, size: 20),
                       ),
                       const SizedBox(width: 12),
-                      const Text(
-                        'LOAD EXISTING KEYSTORE',
-                        style: TextStyle(
+                      Text(
+                        l10n.loadKeystoreTitle,
+                        style: const TextStyle(
                           color: CyberTheme.textPrimary,
                           fontSize: 13,
                           fontWeight: FontWeight.w900,
@@ -443,9 +453,9 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                   const SizedBox(height: 18),
                   TextField(
                     controller: pathController,
-                    decoration: const InputDecoration(
-                      labelText: 'Keystore Path (.kybe)',
-                      prefixIcon: Icon(Icons.file_open_outlined, size: 18),
+                    decoration: InputDecoration(
+                      labelText: l10n.keystoreOutputFile,
+                      prefixIcon: const Icon(Icons.file_open_outlined, size: 18),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -453,7 +463,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                     controller: passwordController,
                     obscureText: obscure,
                     decoration: InputDecoration(
-                      labelText: 'Unlock Password',
+                      labelText: l10n.unlockPassword,
                       prefixIcon: const Icon(Icons.lock_outline, size: 18),
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -474,7 +484,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                           foregroundColor: CyberTheme.textMuted,
                           side: const BorderSide(color: CyberTheme.borderSubtle),
                         ),
-                        child: const Text('CANCEL'),
+                        child: Text(l10n.cancel),
                       ),
                       const SizedBox(width: 12),
                       ElevatedButton(
@@ -497,7 +507,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  'Identity unlocked: ${widget.identityState.abbreviatedFingerprint}',
+                                  '${l10n.identityUnlockedToast} ${widget.identityState.abbreviatedFingerprint}',
                                 ),
                               ),
                             );
@@ -512,7 +522,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                           backgroundColor: CyberTheme.quantumPurple,
                           foregroundColor: Colors.white,
                         ),
-                        child: const Text('UNLOCK & LOAD'),
+                        child: Text(l10n.unlockAndLoad),
                       ),
                     ],
                   ),
@@ -527,6 +537,8 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = widget.localeState;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -539,9 +551,9 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'PHYSICAL ENTROPY SPONGE & FORGE',
-                    style: TextStyle(
+                  Text(
+                    l10n.entropyScreenTitle,
+                    style: const TextStyle(
                       color: CyberTheme.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w900,
@@ -550,7 +562,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '120Hz Microsecond Differential Sampling (Shake256 Sponge)',
+                    l10n.entropyScreenSubtitle,
                     style: TextStyle(
                       color: CyberTheme.textMuted.withValues(alpha: 0.9),
                       fontSize: 11,
@@ -564,7 +576,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                   OutlinedButton.icon(
                     onPressed: _initSession,
                     icon: const Icon(Icons.refresh_rounded, size: 14),
-                    label: const Text('RESET POOL'),
+                    label: Text(l10n.resetPool),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: CyberTheme.textSecondary,
                       side: const BorderSide(color: CyberTheme.borderSubtle),
@@ -576,7 +588,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                   OutlinedButton.icon(
                     onPressed: _showLoadKeystoreDialog,
                     icon: const Icon(Icons.file_open_outlined, size: 14),
-                    label: const Text('LOAD KEYSTORE'),
+                    label: Text(l10n.loadKeystore),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: CyberTheme.neonCyan,
                       side: BorderSide(color: CyberTheme.neonCyan.withValues(alpha: 0.3)),
@@ -597,6 +609,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
             child: LatticeEntropyCanvas(
               onEntropyUpdate: _onEntropyUpdate,
               isReady: _status.isReady,
+              localeState: l10n,
             ),
           ),
 
@@ -608,6 +621,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
             accumulatedBits: _status.accumulatedBits,
             progress: _status.progress,
             isReady: _status.isReady,
+            localeState: l10n,
           ),
 
           const SizedBox(height: 16),
@@ -629,23 +643,23 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                     child: const Icon(Icons.fingerprint, color: CyberTheme.neonGreen, size: 28),
                   ),
                   const SizedBox(width: 16),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'SUFFICIENT ENTROPY ACCUMULATED (≥ 512 BITS)',
-                          style: TextStyle(
+                          l10n.sufficientEntropy,
+                          style: const TextStyle(
                             color: CyberTheme.neonGreen,
                             fontSize: 13,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.6,
                           ),
                         ),
-                        SizedBox(height: 3),
+                        const SizedBox(height: 3),
                         Text(
-                          'The physical entropy sponge is saturated. Squeeze deterministic seed with OsRng injection to forge your ML-KEM-1024 + X25519 identity.',
-                          style: TextStyle(color: CyberTheme.textSecondary, fontSize: 11, height: 1.3),
+                          l10n.readyToForgeDesc,
+                          style: const TextStyle(color: CyberTheme.textSecondary, fontSize: 11, height: 1.3),
                         ),
                       ],
                     ),
@@ -660,7 +674,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
                           )
                         : const Icon(Icons.auto_awesome_rounded, size: 18),
-                    label: Text(_isForging ? 'FORGING...' : 'FORGE IDENTITY'),
+                    label: Text(_isForging ? l10n.forging : l10n.forgeIdentity),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: CyberTheme.neonGreen,
                       foregroundColor: Colors.black,

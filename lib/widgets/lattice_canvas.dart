@@ -1,17 +1,20 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
+import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/theme/cyber_theme.dart';
 import 'package:pqc_kybe/widgets/entropy_sparkline.dart';
 
 class LatticeEntropyCanvas extends StatefulWidget {
   final void Function(EntropyStatus status) onEntropyUpdate;
   final bool isReady;
+  final LocaleState? localeState;
 
   const LatticeEntropyCanvas({
     super.key,
     required this.onEntropyUpdate,
     required this.isReady,
+    this.localeState,
   });
 
   @override
@@ -154,6 +157,7 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = widget.localeState ?? LocaleState();
     final borderColor = widget.isReady
         ? CyberTheme.emeraldGreen
         : _isLowEntropyMotion
@@ -242,10 +246,10 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
                           const SizedBox(width: 8),
                           Text(
                             widget.isReady
-                                ? 'LATTICE FIELD SATURATED (≥ 512 BITS)'
+                                ? (l10n.isZh ? '格点晶格已饱和 (≥ 512 比特)' : 'LATTICE FIELD SATURATED (≥ 512 BITS)')
                                 : _isLowEntropyMotion
-                                    ? '⚠ LINEAR TRAJECTORY DETECTED (MOVE ERRATICALLY)'
-                                    : 'ML-KEM LATTICE GRAVITY FIELD (120Hz ACTIVE)',
+                                    ? (l10n.isZh ? '⚠ 检测到机械匀速直线 (请做无规则变速曲线)' : '⚠ LINEAR TRAJECTORY DETECTED (MOVE ERRATICALLY)')
+                                    : (l10n.isZh ? 'ML-KEM 格基引力场 (120Hz 实时高频采集)' : 'ML-KEM LATTICE GRAVITY FIELD (120Hz ACTIVE)'),
                             style: CyberTheme.mono(
                               color: borderColor,
                               fontSize: 11,
@@ -257,7 +261,7 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
                       ),
                     ),
                     Text(
-                      'Non-linear speed & curvature maximize min-entropy',
+                      l10n.nonLinearTip,
                       style: CyberTheme.mono(
                         color: CyberTheme.textMuted.withValues(alpha: 0.7),
                         fontSize: 11,
@@ -291,7 +295,7 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'SWIPE OR MOVE POINTER TO DISTORT LATTICE NODES',
+                        l10n.swipeCanvasGuidance,
                         style: CyberTheme.mono(
                           color: CyberTheme.neonCyan.withValues(alpha: 0.75),
                           fontSize: 12,
@@ -301,7 +305,7 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        'Harvests microsecond jitter and non-linear differentials into Shake256',
+                        l10n.canvasSubGuidance,
                         style: CyberTheme.mono(
                           color: CyberTheme.textMuted.withValues(alpha: 0.8),
                           fontSize: 11,

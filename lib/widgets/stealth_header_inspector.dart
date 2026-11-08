@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/theme/cyber_theme.dart';
 import 'package:pqc_kybe/widgets/precision_card.dart';
 
@@ -9,15 +10,18 @@ import 'package:pqc_kybe/widgets/precision_card.dart';
 class StealthHeaderInspector extends StatelessWidget {
   final List<int>? headerBytes;
   final String? title;
+  final LocaleState? localeState;
 
   const StealthHeaderInspector({
     super.key,
     this.headerBytes,
     this.title,
+    this.localeState,
   });
 
   @override
   Widget build(BuildContext context) {
+    final l10n = localeState ?? LocaleState();
     // If bytes are provided, use first 32 bytes; otherwise generate a subtle idle state.
     final hasData = headerBytes != null && headerBytes!.isNotEmpty;
     final bytes32 = hasData
@@ -50,7 +54,7 @@ class StealthHeaderInspector extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    title ?? 'STEALTH HEADER NOISE INSPECTOR (FIRST 32 BYTES)',
+                    title ?? l10n.inspectorTitle,
                     style: const TextStyle(
                       color: CyberTheme.textPrimary,
                       fontSize: 11,
@@ -86,7 +90,7 @@ class StealthHeaderInspector extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      hasData ? 'ZERO MAGIC BYTES DETECTED' : 'AWAITING CIPHERTEXT',
+                      hasData ? l10n.zeroMagicBytes : l10n.awaitingCiphertext,
                       style: TextStyle(
                         color: hasData ? CyberTheme.neonGreen : CyberTheme.textMuted,
                         fontSize: 9,
@@ -152,7 +156,7 @@ class StealthHeaderInspector extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    'SHANNON ENTROPY: ',
+                    l10n.shannonEntropyLabel,
                     style: TextStyle(
                       color: CyberTheme.textMuted.withValues(alpha: 0.8),
                       fontSize: 10,
@@ -177,7 +181,7 @@ class StealthHeaderInspector extends StatelessWidget {
                   if (hasData) ...[
                     const SizedBox(width: 6),
                     Text(
-                      isHighEntropy ? '(Uniform White Noise)' : '(Sub-optimal)',
+                      isHighEntropy ? l10n.uniformWhiteNoise : l10n.suboptimal,
                       style: TextStyle(
                         color: isHighEntropy
                             ? CyberTheme.neonGreen.withValues(alpha: 0.8)
@@ -192,7 +196,7 @@ class StealthHeaderInspector extends StatelessWidget {
 
               // Format Spec
               Text(
-                'FORMAT: RANDOM SALT BLINDED',
+                l10n.formatBlinded,
                 style: TextStyle(
                   color: CyberTheme.textMuted.withValues(alpha: 0.7),
                   fontSize: 9,
@@ -236,7 +240,6 @@ class StealthHeaderInspector extends StatelessWidget {
   static double _calculateByteShannonEntropy(List<int> bytes) {
     if (bytes.isEmpty) return 0.0;
 
-    // Bit-frequency analysis across the 32*8 = 256 bits
     int onesCount = 0;
     final totalBits = bytes.length * 8;
     for (final b in bytes) {
@@ -253,8 +256,6 @@ class StealthHeaderInspector extends StatelessWidget {
     if (p0 > 0) bitEntropy -= p0 * (math.log(p0) / math.ln2);
     if (p1 > 0) bitEntropy -= p1 * (math.log(p1) / math.ln2);
 
-    // Scale bit-entropy (0.0..1.0) to byte-entropy (0.0..8.0)
-    // For high-quality crypto noise, bit-entropy is ~0.99-1.00, yielding ~7.92-8.00 bits/byte.
     return bitEntropy * 8.0;
   }
 
@@ -263,7 +264,6 @@ class StealthHeaderInspector extends StatelessWidget {
     for (int i = 0; i < bytes.length; i++) {
       hexParts.add(bytes[i].toRadixString(16).padLeft(2, '0'));
     }
-    // Group into 4-byte chunks
     final chunks = <String>[];
     for (int i = 0; i < hexParts.length; i += 4) {
       final end = math.min(i + 4, hexParts.length);

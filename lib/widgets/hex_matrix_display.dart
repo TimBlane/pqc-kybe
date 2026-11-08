@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/theme/cyber_theme.dart';
 import 'package:pqc_kybe/widgets/precision_card.dart';
 
@@ -7,6 +8,7 @@ class HexMatrixDisplay extends StatefulWidget {
   final double accumulatedBits;
   final double progress;
   final bool isReady;
+  final LocaleState? localeState;
 
   const HexMatrixDisplay({
     super.key,
@@ -14,6 +16,7 @@ class HexMatrixDisplay extends StatefulWidget {
     required this.accumulatedBits,
     required this.progress,
     required this.isReady,
+    this.localeState,
   });
 
   @override
@@ -39,36 +42,11 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
   @override
   void didUpdateWidget(covariant HexMatrixDisplay oldWidget) {
     super.didUpdateWidget(oldWidget);
+
     if (widget.visualDigestHex != _lastHex) {
-      _computeDiff(_lastHex, widget.visualDigestHex);
+      _detectDiffAndPulse(widget.visualDigestHex, _lastHex);
       _lastHex = widget.visualDigestHex;
       _pulseController.forward(from: 0.0);
-    }
-  }
-
-  void _computeDiff(String oldHex, String newHex) {
-    final oldClean = oldHex.padRight(64, '0');
-    final newClean = newHex.padRight(64, '0');
-
-    for (int i = 0; i < 32; i++) {
-      final oldByte = oldClean.substring(i * 2, i * 2 + 2);
-      final newByte = newClean.substring(i * 2, i * 2 + 2);
-      if (oldByte != newByte) {
-        _pulseIntensities[i] = 1.0;
-      }
-    }
-  }
-
-  void _decayPulses() {
-    bool hasActive = false;
-    for (int i = 0; i < 32; i++) {
-      if (_pulseIntensities[i] > 0.0) {
-        _pulseIntensities[i] = (_pulseIntensities[i] - 0.08).clamp(0.0, 1.0);
-        if (_pulseIntensities[i] > 0.0) hasActive = true;
-      }
-    }
-    if (hasActive && mounted) {
-      setState(() {});
     }
   }
 
@@ -78,21 +56,55 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
     super.dispose();
   }
 
+  void _decayPulses() {
+    final t = 1.0 - _pulseController.value;
+    for (int i = 0; i < 32; i++) {
+      if (_pulseIntensities[i] > 0) {
+        _pulseIntensities[i] = _pulseIntensities[i] * t;
+      }
+    }
+    setState(() {});
+  }
+
+  void _detectDiffAndPulse(String newHex, String oldHex) {
+    for (int i = 0; i < 32; i++) {
+      final start = i * 2;
+      final end = start + 2;
+      final newByte = (start < newHex.length) ? newHex.substring(start, end) : '';
+      final oldByte = (start < oldHex.length) ? oldHex.substring(start, end) : '';
+      if (newByte != oldByte) {
+        _pulseIntensities[i] = 1.0;
+      }
+    }
+  }
+
+  List<int> _parseBytes(String hex) {
+    final clean = hex.replaceAll(RegExp(r'\s+'), '');
+    final bytes = <int>[];
+    for (int i = 0; i < 64; i += 2) {
+      if (i + 1 < clean.length) {
+        final val = int.tryParse(clean.substring(i, i + 2), radix: 16) ?? 0;
+        bytes.add(val);
+      } else {
+        bytes.add(0);
+      }
+    }
+    return bytes;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cleanHex = widget.visualDigestHex.padRight(64, '0').substring(0, 64);
-    final bytes = <String>[];
-    for (int i = 0; i < 64; i += 2) {
-      bytes.add(cleanHex.substring(i, i + 2).toUpperCase());
-    }
-
+    final l10n = widget.localeState ?? LocaleState();
+    final bytes = _parseBytes(widget.visualDigestHex);
     final variant = widget.isReady
         ? PrecisionCardVariant.success
         : PrecisionCardVariant.normal;
 
     return PrecisionGlassCard(
       variant: variant,
-      title: 'SHAKE256 SPONGE DIFFUSION (HEATMAP MATRIX)',
+      title: l10n.isZh
+          ? 'SHAKE256 海绵状态扩散 (热力脉冲矩阵)'
+          : 'SHAKE256 SPONGE DIFFUSION (HEATMAP MATRIX)',
       titleIcon: Icons.grid_view_rounded,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -168,49 +180,51 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
 
                             final cellBorder = Color.lerp(
                               const Color(0xFF141F30),
-                              CyberTheme.neonCyan.withValues(alpha: 0.8),
+                              CyberTheme.neonCyan,
                               pulse,
                             )!;
 
                             final textColor = Color.lerp(
-                              const Color(0xFF64748B),
+                              CyberTheme.textSecondary,
                               Colors.white,
                               pulse,
                             )!;
 
+                            final hexStr =
+                                byteVal.toRadixString(16).padLeft(2, '0').toUpperCase();
+
                             return Row(
-                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (isHalf) const SizedBox(width: 8),
-                                AnimatedContainer(
-                                  duration: const Duration(milliseconds: 60),
+                                Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 3),
+                                    horizontal: 6,
+                                    vertical: 3,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: cellBg,
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(
-                                      color: cellBorder,
-                                      width: pulse > 0.05 ? 1.0 : 0.6,
-                                    ),
-                                    boxShadow: pulse > 0.2
+                                    borderRadius: BorderRadius.circular(3),
+                                    border: Border.all(color: cellBorder, width: 0.9),
+                                    boxShadow: pulse > 0.05
                                         ? [
                                             BoxShadow(
-                                              color: CyberTheme.neonCyan
-                                                  .withValues(alpha: pulse * 0.45),
-                                              blurRadius: 6,
+                                              color: CyberTheme.neonCyan.withValues(
+                                                alpha: 0.3 * pulse,
+                                              ),
+                                              blurRadius: 4,
+                                              spreadRadius: 1,
                                             ),
                                           ]
                                         : null,
                                   ),
                                   child: Text(
-                                    byteVal,
+                                    hexStr,
                                     style: CyberTheme.mono(
                                       color: textColor,
-                                      fontSize: 12,
+                                      fontSize: 11,
                                       fontWeight: pulse > 0.1
                                           ? FontWeight.bold
-                                          : FontWeight.w500,
+                                          : FontWeight.normal,
                                     ),
                                   ),
                                 ),
@@ -250,7 +264,7 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Conservative Min-Entropy: ${widget.accumulatedBits.toStringAsFixed(1)} / 512.0 bits',
+                '${l10n.isZh ? "保守物理最小熵" : "Conservative Min-Entropy"}: ${widget.accumulatedBits.toStringAsFixed(1)} / 512.0 bits',
                 style: CyberTheme.mono(
                   color: CyberTheme.textSecondary,
                   fontSize: 11,
@@ -271,8 +285,8 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
                   const SizedBox(width: 6),
                   Text(
                     widget.isReady
-                        ? 'HARVEST SATURATED'
-                        : 'DIFFUSING PHYSICAL NOISE',
+                        ? (l10n.isZh ? '熵池饱和已就绪' : 'HARVEST SATURATED')
+                        : (l10n.isZh ? '物理噪声扩散中' : 'DIFFUSING PHYSICAL NOISE'),
                     style: CyberTheme.mono(
                       color: widget.isReady
                           ? CyberTheme.emeraldGreen

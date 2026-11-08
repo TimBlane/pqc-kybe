@@ -3,13 +3,19 @@ import 'package:flutter/services.dart';
 import 'package:pqc_kybe/screens/entropy_forge_screen.dart';
 import 'package:pqc_kybe/screens/stealth_vault_screen.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
+import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/theme/cyber_theme.dart';
 import 'package:pqc_kybe/widgets/precision_card.dart';
 
 class HomeScreen extends StatefulWidget {
   final IdentityState identityState;
+  final LocaleState localeState;
 
-  const HomeScreen({super.key, required this.identityState});
+  const HomeScreen({
+    super.key,
+    required this.identityState,
+    required this.localeState,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -20,6 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _showFingerprintDetails(BuildContext context) {
     if (!widget.identityState.hasIdentity) return;
+    final l10n = widget.localeState;
 
     showDialog(
       context: context,
@@ -46,35 +53,35 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: const Icon(Icons.fingerprint, color: CyberTheme.neonCyan, size: 20),
                     ),
                     const SizedBox(width: 12),
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'ACTIVE IDENTITY ENCLAVE SPEC',
-                          style: TextStyle(
+                          l10n.activeEnclaveSpec,
+                          style: const TextStyle(
                             color: CyberTheme.textPrimary,
                             fontSize: 13,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.8,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
-                          'Hardware Memory Sealed (ZeroizeOnDrop)',
-                          style: TextStyle(color: CyberTheme.neonCyan, fontSize: 10),
+                          l10n.hardwareMemorySealed,
+                          style: const TextStyle(color: CyberTheme.neonCyan, fontSize: 10),
                         ),
                       ],
                     ),
                   ],
                 ),
                 const SizedBox(height: 18),
-                const Text(
-                  'Keystore File Location:',
-                  style: TextStyle(color: CyberTheme.textMuted, fontSize: 10, fontWeight: FontWeight.bold),
+                Text(
+                  l10n.keystoreLocation,
+                  style: const TextStyle(color: CyberTheme.textMuted, fontSize: 10, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 SelectableText(
-                  widget.identityState.keystorePath ?? 'RAM Session Only',
+                  widget.identityState.keystorePath ?? l10n.ramSessionOnly,
                   style: const TextStyle(
                     color: CyberTheme.textPrimary,
                     fontSize: 11,
@@ -83,9 +90,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Full SHA3-256 Fingerprint (64 Chars):',
-                  style: TextStyle(color: CyberTheme.textMuted, fontSize: 10, fontWeight: FontWeight.bold),
+                Text(
+                  l10n.fullFingerprintLabel,
+                  style: const TextStyle(color: CyberTheme.textMuted, fontSize: 10, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 Container(
@@ -108,9 +115,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Hybrid Public Key (1600 Bytes: 32B X25519 + 1568B ML-KEM-1024):',
-                  style: TextStyle(color: CyberTheme.textMuted, fontSize: 10, fontWeight: FontWeight.bold),
+                Text(
+                  l10n.hybridPkLabel,
+                  style: const TextStyle(color: CyberTheme.textMuted, fontSize: 10, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 Container(
@@ -142,11 +149,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         ));
                         Navigator.pop(ctx);
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Public key hex copied to clipboard')),
+                          SnackBar(content: Text(l10n.pkCopiedToast)),
                         );
                       },
                       icon: const Icon(Icons.copy_rounded, size: 14),
-                      label: const Text('COPY 1600B PUBLIC KEY'),
+                      label: Text(l10n.copy1600bPk),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: CyberTheme.neonCyan,
                         side: BorderSide(color: CyberTheme.neonCyan.withValues(alpha: 0.3)),
@@ -159,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         backgroundColor: CyberTheme.surfaceCard,
                         foregroundColor: CyberTheme.textPrimary,
                       ),
-                      child: const Text('CLOSE'),
+                      child: Text(l10n.close),
                     ),
                   ],
                 ),
@@ -174,7 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.identityState,
+      listenable: Listenable.merge([widget.identityState, widget.localeState]),
       builder: (context, _) {
         return Scaffold(
           backgroundColor: CyberTheme.bgObsidian,
@@ -188,8 +195,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: IndexedStack(
                   index: _currentNavIndex,
                   children: [
-                    EntropyForgeScreen(identityState: widget.identityState),
-                    StealthVaultScreen(identityState: widget.identityState),
+                    EntropyForgeScreen(
+                      identityState: widget.identityState,
+                      localeState: widget.localeState,
+                    ),
+                    StealthVaultScreen(
+                      identityState: widget.identityState,
+                      localeState: widget.localeState,
+                    ),
                   ],
                 ),
               ),
@@ -201,7 +214,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildTopBar(BuildContext context) {
-    final hasId = widget.identityState.hasIdentity;
+    final l10n = widget.localeState;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -285,7 +298,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 1),
                   Text(
-                    'Post-Quantum Cryptographic Workstation',
+                    l10n.appSubtitle,
                     style: TextStyle(
                       color: CyberTheme.textMuted.withValues(alpha: 0.9),
                       fontSize: 10,
@@ -312,88 +325,167 @@ class _HomeScreenState extends State<HomeScreen> {
                 _buildSegmentItem(
                   index: 0,
                   icon: Icons.grain_rounded,
-                  title: 'ENTROPY & FORGE',
+                  title: l10n.tabEntropy,
                 ),
                 const SizedBox(width: 2),
                 _buildSegmentItem(
                   index: 1,
                   icon: Icons.security_rounded,
-                  title: 'STEALTH VAULT',
+                  title: l10n.tabVault,
                 ),
               ],
             ),
           ),
 
-          // Right: Holographic Identity Capsule
-          InkWell(
-            onTap: hasId ? () => _showFingerprintDetails(context) : null,
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: hasId
-                    ? CyberTheme.neonGreen.withValues(alpha: 0.08)
-                    : const Color(0xFF0F1522),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: hasId
-                      ? CyberTheme.neonGreen.withValues(alpha: 0.35)
-                      : CyberTheme.borderSubtle,
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: hasId ? CyberTheme.neonGreen : CyberTheme.textMuted,
-                      shape: BoxShape.circle,
-                      boxShadow: hasId
-                          ? [
-                              BoxShadow(
-                                color: CyberTheme.neonGreen.withValues(alpha: 0.6),
-                                blurRadius: 4,
-                              ),
-                            ]
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    hasId
-                        ? widget.identityState.abbreviatedFingerprint
-                        : 'NO IDENTITY MOUNTED',
-                    style: TextStyle(
-                      color: hasId ? CyberTheme.neonGreen : CyberTheme.textMuted,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      fontFamily: 'monospace',
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  if (hasId) ...[
-                    const SizedBox(width: 6),
-                    InkWell(
-                      onTap: () {
-                        widget.identityState.lockIdentity();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Identity locked and zeroized')),
-                        );
-                      },
-                      child: const Padding(
-                        padding: EdgeInsets.all(2),
-                        child: Icon(Icons.lock_rounded, size: 12, color: CyberTheme.cyberRed),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+          // Right: Language Switcher + Holographic Identity Capsule
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Language Switcher Toggle Pill
+              _buildLanguageSwitcher(),
+              const SizedBox(width: 10),
+
+              // Holographic Identity Capsule
+              _buildIdentityCapsule(context),
+            ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLanguageSwitcher() {
+    final isZh = widget.localeState.isZh;
+
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0C1019),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: CyberTheme.borderSubtle, width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildLangOption(
+            label: '中文',
+            selected: isZh,
+            onTap: () => widget.localeState.setLanguage(AppLanguage.zh),
+          ),
+          _buildLangOption(
+            label: 'EN',
+            selected: !isZh,
+            onTap: () => widget.localeState.setLanguage(AppLanguage.en),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLangOption({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected
+              ? CyberTheme.neonCyan.withValues(alpha: 0.18)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? CyberTheme.neonCyan.withValues(alpha: 0.5) : Colors.transparent,
+            width: 0.8,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? CyberTheme.neonCyan : CyberTheme.textMuted,
+            fontSize: 10,
+            fontWeight: selected ? FontWeight.bold : FontWeight.w600,
+            fontFamily: 'monospace',
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIdentityCapsule(BuildContext context) {
+    final hasId = widget.identityState.hasIdentity;
+    final l10n = widget.localeState;
+
+    return InkWell(
+      onTap: hasId ? () => _showFingerprintDetails(context) : null,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: hasId
+              ? CyberTheme.neonGreen.withValues(alpha: 0.08)
+              : const Color(0xFF0F1522),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: hasId
+                ? CyberTheme.neonGreen.withValues(alpha: 0.35)
+                : CyberTheme.borderSubtle,
+            width: 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: hasId ? CyberTheme.neonGreen : CyberTheme.textMuted,
+                shape: BoxShape.circle,
+                boxShadow: hasId
+                    ? [
+                        BoxShadow(
+                          color: CyberTheme.neonGreen.withValues(alpha: 0.6),
+                          blurRadius: 4,
+                        ),
+                      ]
+                    : null,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              hasId
+                  ? widget.identityState.abbreviatedFingerprint
+                  : l10n.noIdentityMounted,
+              style: TextStyle(
+                color: hasId ? CyberTheme.neonGreen : CyberTheme.textMuted,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'monospace',
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (hasId) ...[
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: () {
+                  widget.identityState.lockIdentity();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.identityLockedToast)),
+                  );
+                },
+                child: const Padding(
+                  padding: EdgeInsets.all(2),
+                  child: Icon(Icons.lock_rounded, size: 12, color: CyberTheme.cyberRed),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
