@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
+import 'package:pqc_kybe/theme/m3_theme.dart';
 import 'package:pqc_kybe/widgets/hex_matrix_display.dart';
 import 'package:pqc_kybe/widgets/holographic_keycard.dart';
 import 'package:pqc_kybe/widgets/lattice_canvas.dart';
@@ -23,7 +24,11 @@ class EntropyForgeScreen extends StatefulWidget {
   State<EntropyForgeScreen> createState() => _EntropyForgeScreenState();
 }
 
-class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
+class _EntropyForgeScreenState extends State<EntropyForgeScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   EntropyStatus _status = const EntropyStatus(
     progress: 0.0,
     accumulatedBits: 0.0,
@@ -33,13 +38,19 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
 
   IdentityActionTab _activeActionTab = IdentityActionTab.forge;
 
-  final _forgePathController = TextEditingController(text: 'my_identity.kybe');
+  static String _generateTimestampedKeystoreName() {
+    final now = DateTime.now();
+    String pad2(int n) => n.toString().padLeft(2, '0');
+    return 'identity_${now.year}${pad2(now.month)}${pad2(now.day)}_${pad2(now.hour)}${pad2(now.minute)}.kybe';
+  }
+
+  late final TextEditingController _forgePathController;
   final _forgePasswordController = TextEditingController();
   final _forgeConfirmController = TextEditingController();
   bool _forgeObscure = true;
   bool _isForging = false;
 
-  final _loadPathController = TextEditingController(text: 'my_identity.kybe');
+  late final TextEditingController _loadPathController;
   final _loadPasswordController = TextEditingController();
   bool _loadObscure = true;
   bool _isLoadingKeystore = false;
@@ -47,6 +58,11 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
   @override
   void initState() {
     super.initState();
+    _forgePathController = TextEditingController(text: _generateTimestampedKeystoreName());
+    final defaultLoad = widget.identityState.knownKeystores.isNotEmpty
+        ? widget.identityState.knownKeystores.first
+        : 'my_identity.kybe';
+    _loadPathController = TextEditingController(text: defaultLoad);
     _initSession();
   }
 
@@ -78,10 +94,10 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
     }
   }
 
-  void _onEntropyUpdate(EntropyStatus newStatus) {
-    setState(() {
-      _status = newStatus;
-    });
+  void _onEntropyUpdate(EntropyStatus status) {
+    if (mounted) {
+      setState(() => _status = status);
+    }
   }
 
   Future<void> _handleForgeIdentity() async {
@@ -118,6 +134,10 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
 
       if (!mounted) return;
       _showToast(l10n.identityForgedSuccess);
+      // Auto refresh path to next timestamp for future identities
+      setState(() {
+        _forgePathController.text = _generateTimestampedKeystoreName();
+      });
     } catch (e) {
       if (!mounted) return;
       _showToast('Forge failed: $e');
@@ -164,6 +184,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final l10n = widget.localeState;
 
     return LayoutBuilder(
@@ -171,36 +192,37 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
         final isWide = constraints.maxWidth >= 920;
 
         if (isWide) {
-          // Wide Screen Master-Detail Bento Grid (No excessive scroll)
+          // Wide Screen Master-Detail Bento Grid (Safe from height overflow)
           return Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Left Column: Interactive Canvas & Action Bar
+                // Left Column: Interactive Canvas & Hex Matrix in a safe scrollable column
                 Expanded(
                   flex: 6,
-                  child: Column(
-                    children: [
-                      // Canvas
-                      SizedBox(
-                        height: 380,
-                        child: LatticeEntropyCanvas(
-                          onEntropyUpdate: _onEntropyUpdate,
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: 340,
+                          child: LatticeEntropyCanvas(
+                            onEntropyUpdate: _onEntropyUpdate,
+                            isReady: _status.isReady,
+                            localeState: l10n,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        HexMatrixDisplay(
+                          visualDigestHex: _status.visualDigestHex,
+                          accumulatedBits: _status.accumulatedBits,
+                          progress: _status.progress,
                           isReady: _status.isReady,
                           localeState: l10n,
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      // Hex Matrix
-                      HexMatrixDisplay(
-                        visualDigestHex: _status.visualDigestHex,
-                        accumulatedBits: _status.accumulatedBits,
-                        progress: _status.progress,
-                        isReady: _status.isReady,
-                        localeState: l10n,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
 
@@ -210,6 +232,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                 Expanded(
                   flex: 5,
                   child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -217,7 +240,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                           identityState: widget.identityState,
                           localeState: l10n,
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         _buildIdentityManagementCard(context),
                       ],
                     ),
@@ -234,14 +257,14 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(
-                  height: 340,
+                  height: 320,
                   child: LatticeEntropyCanvas(
                     onEntropyUpdate: _onEntropyUpdate,
                     isReady: _status.isReady,
                     localeState: l10n,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 HexMatrixDisplay(
                   visualDigestHex: _status.visualDigestHex,
                   accumulatedBits: _status.accumulatedBits,
@@ -249,12 +272,12 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                   isReady: _status.isReady,
                   localeState: l10n,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 HolographicKeycard(
                   identityState: widget.identityState,
                   localeState: l10n,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 _buildIdentityManagementCard(context),
               ],
             ),
@@ -282,13 +305,13 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
               segments: [
                 ButtonSegment(
                   value: IdentityActionTab.forge,
-                  icon: const Icon(Icons.auto_awesome_rounded, size: 16),
                   label: Text(l10n.forgeIdentity),
+                  icon: const Icon(Icons.auto_awesome_rounded),
                 ),
                 ButtonSegment(
                   value: IdentityActionTab.load,
-                  icon: const Icon(Icons.file_open_rounded, size: 16),
                   label: Text(l10n.loadKeystore),
+                  icon: const Icon(Icons.key_rounded),
                 ),
               ],
               selected: {_activeActionTab},
@@ -297,23 +320,24 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
               },
             ),
 
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
 
             // Tab A: Forge Form
             if (_activeActionTab == IdentityActionTab.forge) ...[
-              Text(
-                l10n.forgeDialogDesc,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 14),
               TextField(
                 controller: _forgePathController,
                 decoration: InputDecoration(
                   labelText: l10n.keystoreOutputFile,
                   prefixIcon: const Icon(Icons.save_outlined, size: 18),
+                  suffixIcon: IconButton(
+                    tooltip: l10n.isZh ? '生成新时间戳文件名' : 'Generate Timestamped Name',
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    onPressed: () {
+                      setState(() {
+                        _forgePathController.text = _generateTimestampedKeystoreName();
+                      });
+                    },
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
@@ -394,7 +418,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               TextField(
                 controller: _loadPathController,
                 decoration: InputDecoration(
@@ -402,6 +426,30 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen> {
                   prefixIcon: const Icon(Icons.file_open_outlined, size: 18),
                 ),
               ),
+              if (widget.identityState.knownKeystores.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: widget.identityState.knownKeystores.map((path) {
+                    final isSelected = _loadPathController.text == path;
+                    return ActionChip(
+                      avatar: const Icon(Icons.history_rounded, size: 14),
+                      label: Text(
+                        path,
+                        style: M3Theme.mono(
+                          context,
+                          fontSize: 11,
+                          color: isSelected ? colorScheme.primary : null,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        ),
+                      ),
+                      backgroundColor: isSelected ? colorScheme.primaryContainer : null,
+                      onPressed: () => setState(() => _loadPathController.text = path),
+                    );
+                  }).toList(),
+                ),
+              ],
               const SizedBox(height: 10),
               TextField(
                 controller: _loadPasswordController,

@@ -5,10 +5,12 @@ import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
 class IdentityState extends ChangeNotifier {
   PublicKeyInfo? _currentIdentity;
   String? _keystorePath;
+  final Set<String> _knownKeystores = {'my_identity.kybe'};
 
   PublicKeyInfo? get currentIdentity => _currentIdentity;
   String? get keystorePath => _keystorePath;
   bool get hasIdentity => _currentIdentity != null;
+  List<String> get knownKeystores => _knownKeystores.toList();
 
   Uint8List? get publicKeyBytes => _currentIdentity?.publicKeyBytes;
 
@@ -21,9 +23,24 @@ class IdentityState extends ChangeNotifier {
     return '0x${fp.substring(0, 8)}...${fp.substring(fp.length - 8)}';
   }
 
+  void addKnownKeystore(String path) {
+    final trimmed = path.trim();
+    if (trimmed.isNotEmpty && !_knownKeystores.contains(trimmed)) {
+      _knownKeystores.add(trimmed);
+      notifyListeners();
+    }
+  }
+
+  void removeKnownKeystore(String path) {
+    if (_knownKeystores.remove(path)) {
+      notifyListeners();
+    }
+  }
+
   void setIdentity(PublicKeyInfo identity, String path) {
     _currentIdentity = identity;
     _keystorePath = path;
+    addKnownKeystore(path);
     notifyListeners();
   }
 

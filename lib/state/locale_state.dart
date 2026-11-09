@@ -61,8 +61,8 @@ class LocaleState extends ChangeNotifier {
       ? '物理熵池与身份锻造台'
       : 'PHYSICAL ENTROPY SPONGE & FORGE';
   String get entropyScreenSubtitle => isZh
-      ? '120Hz 微秒级高频差分采样 (Shake256 海绵模型)'
-      : '120Hz Microsecond Differential Sampling (Shake256 Sponge)';
+      ? '微秒级高频差分采样 (Shake256 海绵模型)'
+      : 'Microsecond Differential Sampling (Shake256 Sponge)';
   String get resetPool => isZh ? '重置熵池' : 'RESET POOL';
   String get loadKeystore => isZh ? '加载密钥库' : 'LOAD KEYSTORE';
   String get swipeCanvasGuidance => isZh
@@ -149,8 +149,8 @@ class LocaleState extends ChangeNotifier {
       ? '隐蔽文件头伪随机白噪声检查器 (前 32 字节)'
       : 'STEALTH HEADER NOISE INSPECTOR (FIRST 32 BYTES)';
   String get zeroMagicBytes => isZh
-      ? '已通过无特征魔数探测防御 (VeraCrypt 级别)'
-      : 'ZERO MAGIC BYTES DETECTED';
+      ? '已通过无特征魔数探测防御 (高强度抗取证伪随机)'
+      : 'ZERO MAGIC BYTES DETECTED (HIGH-ENTROPY STEALTH)';
   String get awaitingCiphertext => isZh ? '等待密文数据生成' : 'AWAITING CIPHERTEXT';
   String get shannonEntropyLabel => isZh ? '经验香农熵: ' : 'SHANNON ENTROPY: ';
   String get uniformWhiteNoise => isZh ? '(高离散均匀白噪声)' : '(Uniform White Noise)';

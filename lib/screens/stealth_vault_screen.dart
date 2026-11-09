@@ -25,7 +25,11 @@ class StealthVaultScreen extends StatefulWidget {
   State<StealthVaultScreen> createState() => _StealthVaultScreenState();
 }
 
-class _StealthVaultScreenState extends State<StealthVaultScreen> {
+class _StealthVaultScreenState extends State<StealthVaultScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   VaultMode _activeMode = VaultMode.memoryText;
 
   // Mode A: Text State
@@ -298,6 +302,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final l10n = widget.localeState;
 
     return LayoutBuilder(
@@ -604,6 +609,30 @@ class _StealthVaultScreenState extends State<StealthVaultScreen> {
                     ),
                   ],
                 ),
+                if (widget.identityState.knownKeystores.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: widget.identityState.knownKeystores.map((path) {
+                      final isSelected = _msgDecryptKeystoreController.text == path;
+                      return ActionChip(
+                        avatar: const Icon(Icons.history_rounded, size: 14),
+                        label: Text(
+                          path,
+                          style: M3Theme.mono(
+                            context,
+                            fontSize: 10,
+                            color: isSelected ? colorScheme.primary : null,
+                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          ),
+                        ),
+                        backgroundColor: isSelected ? colorScheme.primaryContainer : null,
+                        onPressed: () => setState(() => _msgDecryptKeystoreController.text = path),
+                      );
+                    }).toList(),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 FilledButton.tonalIcon(
                   onPressed: _isDecryptingText ? null : _handleDecryptBytes,
@@ -825,6 +854,30 @@ class _StealthVaultScreenState extends State<StealthVaultScreen> {
                     ),
                   ],
                 ),
+                if (widget.identityState.knownKeystores.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: widget.identityState.knownKeystores.map((path) {
+                      final isSelected = _fileKeystoreController.text == path;
+                      return ActionChip(
+                        avatar: const Icon(Icons.history_rounded, size: 14),
+                        label: Text(
+                          path,
+                          style: M3Theme.mono(
+                            context,
+                            fontSize: 10,
+                            color: isSelected ? colorScheme.primary : null,
+                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          ),
+                        ),
+                        backgroundColor: isSelected ? colorScheme.primaryContainer : null,
+                        onPressed: () => setState(() => _fileKeystoreController.text = path),
+                      );
+                    }).toList(),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 FilledButton.tonalIcon(
                   onPressed: _isDecryptingFile ? null : _handleDecryptFile,

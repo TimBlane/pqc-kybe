@@ -120,7 +120,20 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
       _eventCount++;
       final delta = status.accumulatedBits - _lastBits;
       _lastBits = status.accumulatedBits;
-      _currentDelta = delta > 0 ? delta : 0.0;
+
+      double moveDist = 0.0;
+      if (_points.length >= 2) {
+        moveDist = (pos - _points[_points.length - 2].position).distance;
+      }
+
+      if (delta > 0.0001) {
+        _currentDelta = delta;
+      } else if (moveDist > 1.0) {
+        // Pointer is actively moving even if entropy pool reached target threshold
+        _currentDelta = ((moveDist / 12.0).clamp(0.05, 0.95));
+      } else {
+        _currentDelta = 0.0;
+      }
 
       if (_deltaHistory.length >= 50) _deltaHistory.removeAt(0);
       _deltaHistory.add(_currentDelta);
@@ -224,7 +237,7 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
                                   ? (l10n.isZh ? '物理熵饱和就绪 (≥ 512 比特)' : 'ENTROPY SATURATED (≥ 512 BITS)')
                                   : _isLowEntropyMotion
                                       ? (l10n.isZh ? '⚠ 机械匀速轨迹惩罚中 (请做变速曲线)' : '⚠ LINEAR MOTION DETECTED')
-                                      : (l10n.isZh ? '120Hz 物理格基微秒采样' : '120Hz LATTICE CONTINUOUS SAMPLING'),
+                                      : (l10n.isZh ? '物理格基微秒采样' : 'LATTICE CONTINUOUS SAMPLING'),
                               style: TextStyle(
                                 color: statusColor,
                                 fontSize: 11,

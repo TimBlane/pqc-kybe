@@ -134,7 +134,7 @@ pub struct EntropyPool {
 }
 
 impl EntropyPool {
-    /// Creates a new EntropyPool with the specified min-entropy bit threshold (e.g. 256.0).
+    /// Creates a new EntropyPool with the specified min-entropy bit threshold (default 512.0).
     pub fn new(target_entropy_bits: f64) -> Self {
         Self {
             sponge: Shake256::default(),
@@ -142,7 +142,7 @@ impl EntropyPool {
             target_entropy_bits: if target_entropy_bits > 0.0 {
                 target_entropy_bits
             } else {
-                256.0
+                512.0
             },
             total_events: 0,
             last_event: None,
@@ -151,13 +151,13 @@ impl EntropyPool {
         }
     }
 
-    /// Creates a default EntropyPool targeting 256 bits of min-entropy.
+    /// Creates a default EntropyPool targeting 512 bits of min-entropy.
     pub fn with_default_target() -> Self {
-        Self::new(256.0)
+        Self::new(512.0)
     }
 
     /// Absorbs a physical interaction event, estimates min-entropy increment based on
-    /// 1st and 2nd order differences, and updates the sponge state.
+    /// 1st and 2nd order differences, updates the sponge state, and returns the entropy increment.
     pub fn push_event(
         &mut self,
         x: f64,
@@ -167,7 +167,7 @@ impl EntropyPool {
         gyro_x: f64,
         gyro_y: f64,
         gyro_z: f64,
-    ) {
+    ) -> f64 {
         let event = PhysicalEvent {
             x,
             y,
@@ -194,7 +194,8 @@ impl EntropyPool {
         // 2. Differential min-entropy estimation
         let entropy_inc = self.estimate_entropy_increment(&event);
         self.accumulated_entropy_bits = (self.accumulated_entropy_bits + entropy_inc)
-            .min(self.target_entropy_bits * 1.5);
+            .min(self.target_entropy_bits * 4.0);
+        entropy_inc
     }
 
     /// Internal min-entropy increment estimator based on 1st & 2nd order motion and timing differences.

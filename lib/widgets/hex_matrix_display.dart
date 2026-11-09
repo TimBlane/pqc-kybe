@@ -102,7 +102,7 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
       color: colorScheme.surfaceContainer,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -159,11 +159,11 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
               ],
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
             // 4 Rows x 8 Columns Tonal Capsule Grid
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
                 color: colorScheme.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(16),
@@ -176,12 +176,12 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
                       '0x${(rowIdx * 8).toRadixString(16).padLeft(2, '0').toUpperCase()}';
 
                   return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3.0),
+                    padding: const EdgeInsets.symmetric(vertical: 2.0),
                     child: Row(
                       children: [
                         // Row Offset
                         SizedBox(
-                          width: 36,
+                          width: 34,
                           child: Text(
                             offsetLabel,
                             style: M3Theme.mono(
@@ -221,12 +221,12 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
 
                               return Row(
                                 children: [
-                                  if (isHalf) const SizedBox(width: 8),
+                                  if (isHalf) const SizedBox(width: 6),
                                   AnimatedContainer(
                                     duration: const Duration(milliseconds: 150),
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 4,
+                                      horizontal: 6,
+                                      vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
                                       color: cellBg,
@@ -256,7 +256,7 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
               ),
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
             // M3 Linear Progress Bar (10px height, 8px radius)
             ClipRRect(
@@ -273,7 +273,7 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
               ),
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
 
             // Tabular Readout Footer
             Row(

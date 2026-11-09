@@ -25,6 +25,28 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentNavIndex = 0;
+  final GlobalKey _stackKey = GlobalKey();
+
+  Widget _buildScreens() {
+    return KeyedSubtree(
+      key: _stackKey,
+      child: IndexedStack(
+        index: _currentNavIndex,
+        children: [
+          EntropyForgeScreen(
+            key: const PageStorageKey('screen_entropy_forge'),
+            identityState: widget.identityState,
+            localeState: widget.localeState,
+          ),
+          StealthVaultScreen(
+            key: const PageStorageKey('screen_stealth_vault'),
+            identityState: widget.identityState,
+            localeState: widget.localeState,
+          ),
+        ],
+      ),
+    );
+  }
 
   void _showFingerprintDetails(BuildContext context) {
     if (!widget.identityState.hasIdentity) return;
@@ -252,19 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         children: [
                           _buildDesktopAppBar(context, l10n, colorScheme),
                           Expanded(
-                            child: IndexedStack(
-                              index: _currentNavIndex,
-                              children: [
-                                EntropyForgeScreen(
-                                  identityState: widget.identityState,
-                                  localeState: widget.localeState,
-                                ),
-                                StealthVaultScreen(
-                                  identityState: widget.identityState,
-                                  localeState: widget.localeState,
-                                ),
-                              ],
-                            ),
+                            child: _buildScreens(),
                           ),
                         ],
                       ),
@@ -278,19 +288,7 @@ class _HomeScreenState extends State<HomeScreen> {
             return Scaffold(
               backgroundColor: colorScheme.surface,
               appBar: _buildMobileAppBar(context, l10n, colorScheme),
-              body: IndexedStack(
-                index: _currentNavIndex,
-                children: [
-                  EntropyForgeScreen(
-                    identityState: widget.identityState,
-                    localeState: widget.localeState,
-                  ),
-                  StealthVaultScreen(
-                    identityState: widget.identityState,
-                    localeState: widget.localeState,
-                  ),
-                ],
-              ),
+              body: _buildScreens(),
               bottomNavigationBar: NavigationBar(
                 selectedIndex: _currentNavIndex,
                 onDestinationSelected: (idx) => setState(() => _currentNavIndex = idx),
