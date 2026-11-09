@@ -120,8 +120,8 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
     if (pkBytes == null || pkBytes.length != 1600) {
       _showToast(widget.localeState.isZh
-          ? '无效的接收方公钥：必须为 1600 字节'
-          : 'Invalid Recipient Public Key: expected 1600 bytes');
+          ? '接收方公钥格式无效'
+          : 'Invalid recipient public key format');
       return;
     }
 
@@ -171,8 +171,8 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
     if (ctBytes == null || ctBytes.length < 1632) {
       _showToast(widget.localeState.isZh
-          ? '密文格式无效：长度至少需 1632 字节'
-          : 'Invalid ciphertext length: minimum 1632 bytes');
+          ? '密文格式无效'
+          : 'Invalid ciphertext format');
       return;
     }
 
@@ -206,7 +206,11 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
           ? '解密成功，Poly1305 验签通过，耗时 ${sw.elapsedMilliseconds} ms'
           : 'Decrypted & Poly1305 tag verified in ${sw.elapsedMilliseconds} ms');
     } catch (e) {
-      _showToast('Decryption failed: $e');
+      final msg = e.toString();
+      final isUnlockErr = msg.contains('unlock keystore') || msg.contains('InvalidPassword');
+      _showToast(widget.localeState.isZh
+          ? (isUnlockErr ? '密钥库解锁失败：口令不正确或文件损坏' : '解密失败：密文损坏或格式无效')
+          : (isUnlockErr ? 'Failed to unlock keystore: incorrect password' : 'Decryption failed: corrupted or invalid ciphertext'));
     } finally {
       if (mounted) setState(() => _isDecryptingText = false);
     }
@@ -225,7 +229,9 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     }
 
     if (pkBytes == null || pkBytes.length != 1600) {
-      _showToast('Invalid recipient public key (1600B expected)');
+      _showToast(widget.localeState.isZh
+          ? '接收方公钥格式无效'
+          : 'Invalid recipient public key format');
       return;
     }
 
@@ -310,7 +316,11 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
             : '✅ Poly1305 AEAD authenticated & restored in ${sw.elapsedMilliseconds} ms ($size bytes)\nFull chunk order & anti-truncation verified.';
       });
     } catch (e) {
-      setState(() => _fileDecryptStatus = '❌ File decryption failed: $e');
+      final msg = e.toString();
+      final isUnlockErr = msg.contains('unlock keystore') || msg.contains('InvalidPassword');
+      setState(() => _fileDecryptStatus = widget.localeState.isZh
+          ? (isUnlockErr ? '❌ 密钥库解锁失败：口令不正确或文件损坏' : '❌ 文件解密失败：密文损坏或格式无效')
+          : (isUnlockErr ? '❌ Failed to unlock keystore: incorrect password' : '❌ File decryption failed: corrupted or invalid ciphertext'));
     } finally {
       if (mounted) setState(() => _isDecryptingFile = false);
     }
