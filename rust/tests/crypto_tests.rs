@@ -306,6 +306,40 @@ fn test_wrong_private_key_fails() {
     );
 }
 
+#[test]
+fn test_hpke_transcript_context_binding_defense() {
+    let raw_seed = [0x88u8; 96];
+    let seed = LockedSeed::new(raw_seed);
+    let keypair = generate_keypair(&seed);
+
+    // Verify private_key.public_key() reconstructs the identical public key
+    let reconstructed_pk = keypair.private.public_key();
+    assert_eq!(
+        keypair.public.to_bytes(),
+        reconstructed_pk.to_bytes(),
+        "Extracted public key from private key must be identical"
+    );
+
+    let mut rng = OsRng;
+    let (ct, sender_key) =
+        hybrid_encapsulate(&keypair.public, &mut rng).expect("Encapsulation succeeds");
+    let recipient_key =
+        hybrid_decapsulate(&keypair.private, &ct).expect("Decapsulation succeeds");
+
+    assert_eq!(sender_key.as_bytes(), recipient_key.as_bytes());
+
+    // Verify ciphertext tampering alters transcript binding
+    let mut tampered_ct_bytes = ct.to_bytes();
+    tampered_ct_bytes[0] ^= 0x01; // flip 1 bit in ephemeral public key
+    let tampered_ct = HybridCiphertext::from_bytes(&tampered_ct_bytes).unwrap();
+    let tampered_recipient_key = hybrid_decapsulate(&keypair.private, &tampered_ct).unwrap();
+    assert_ne!(
+        sender_key.as_bytes(),
+        tampered_recipient_key.as_bytes(),
+        "1-bit ciphertext perturbation must alter derived symmetric key via transcript binding"
+    );
+}
+
 
 // =========================================================================
 // Container & FFI Integration Tests (Phase 2)

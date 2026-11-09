@@ -2,7 +2,7 @@ use hkdf::Hkdf;
 use ml_kem::kem::{Decapsulate, Encapsulate};
 use ml_kem::{EncodedSizeUser, KemCore, MlKem1024, MlKem1024Params};
 use rand_core::{CryptoRng, RngCore};
-use sha3::Sha3_256;
+use sha3::{Digest, Sha3_256};
 use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret as X25519StaticSecret};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
@@ -19,7 +19,26 @@ pub const SYMMETRIC_KEY_SIZE: usize = 32;
 
 /// Domain separation tag for Hybrid KEM derivation
 const HKDF_SALT: &[u8] = b"PQC-Kybe-Hybrid-KEM-v1";
-const HKDF_INFO: &[u8] = b"xchacha20poly1305_shared_key";
+
+/// Computes a cryptographically bound transcript hash for HKDF context binding (RFC 9180 HPKE style).
+///
+/// Binds:
+/// - Domain label: b"PQC-Kybe-Hybrid-Transcript-v1"
+/// - Recipient public key (1600 bytes: 32B X25519 + 1568B ML-KEM encapsulation key)
+/// - Hybrid ciphertext (1600 bytes: 32B ephemeral X25519 public key + 1568B ML-KEM ciphertext)
+fn compute_transcript_info(
+    recipient_pk: &[u8; HYBRID_PUBKEY_SIZE],
+    ciphertext: &[u8; HYBRID_CIPHERTEXT_SIZE],
+) -> [u8; 32] {
+    let mut hasher = Sha3_256::new();
+    hasher.update(b"PQC-Kybe-Hybrid-Transcript-v1");
+    hasher.update(recipient_pk);
+    hasher.update(ciphertext);
+    let digest = hasher.finalize();
+    let mut info = [0u8; 32];
+    info.copy_from_slice(&digest);
+    info
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum HybridKemError {
@@ -113,6 +132,16 @@ impl HybridPublicKey {
 pub struct HybridPrivateKey {
     pub x25519: X25519StaticSecret,
     pub mlkem: ml_kem::kem::DecapsulationKey<MlKem1024Params>,
+}
+
+impl HybridPrivateKey {
+    /// Extracts the corresponding `HybridPublicKey` from this private key.
+    pub fn public_key(&self) -> HybridPublicKey {
+        HybridPublicKey {
+            x25519: X25519PublicKey::from(&self.x25519),
+            mlkem: self.mlkem.encapsulation_key().clone(),
+        }
+    }
 }
 
 /// Hybrid KeyPair containing both public and private components.
@@ -212,23 +241,29 @@ pub fn hybrid_encapsulate(
         .encapsulate(rng)
         .map_err(|e| HybridKemError::EncapsulationFailed(format!("{e:?}")))?;
 
-    // 3. Hybrid KDF mixing: HKDF-SHA3-256(IKM = ss_classical || ss_pqc)
-    let mut ikm = [0u8; 64];
-    ikm[0..32].copy_from_slice(ss_classical.as_bytes());
-    ikm[32..64].copy_from_slice(ss_pqc.as_slice());
-
-    let hk = Hkdf::<Sha3_256>::new(Some(HKDF_SALT), &ikm);
-    let mut okm = [0u8; SYMMETRIC_KEY_SIZE];
-    hk.expand(HKDF_INFO, &mut okm)
-        .map_err(|e| HybridKemError::KdfFailed(format!("{e:?}")))?;
-
-    // Zeroize intermediate secret buffers
-    ikm.zeroize();
-
     let ciphertext = HybridCiphertext {
         x25519_ephemeral: ephemeral_public,
         mlkem_ciphertext: mlkem_ct,
     };
+
+    // 3. Hybrid KDF mixing with RFC 9180 HPKE transcript context binding:
+    // IKM = ss_classical || ss_pqc
+    // Info = SHA3-256("PQC-Kybe-Hybrid-Transcript-v1" || recipient_pk || ciphertext)
+    let mut ikm = [0u8; 64];
+    ikm[0..32].copy_from_slice(ss_classical.as_bytes());
+    ikm[32..64].copy_from_slice(ss_pqc.as_slice());
+
+    let recipient_pk_bytes = recipient_public_key.to_bytes();
+    let ct_bytes = ciphertext.to_bytes();
+    let transcript_info = compute_transcript_info(&recipient_pk_bytes, &ct_bytes);
+
+    let hk = Hkdf::<Sha3_256>::new(Some(HKDF_SALT), &ikm);
+    let mut okm = [0u8; SYMMETRIC_KEY_SIZE];
+    hk.expand(&transcript_info, &mut okm)
+        .map_err(|e| HybridKemError::KdfFailed(format!("{e:?}")))?;
+
+    // Zeroize intermediate secret buffers
+    ikm.zeroize();
 
     let key = SymmetricKey::new(okm);
     okm.zeroize();
@@ -254,14 +289,19 @@ pub fn hybrid_decapsulate(
         .decapsulate(&ciphertext.mlkem_ciphertext)
         .map_err(|e| HybridKemError::DecapsulationFailed(format!("{e:?}")))?;
 
-    // 3. Hybrid KDF mixing: HKDF-SHA3-256(IKM = ss_classical || ss_pqc)
+    // 3. Hybrid KDF mixing with matching RFC 9180 HPKE transcript context binding
     let mut ikm = [0u8; 64];
     ikm[0..32].copy_from_slice(ss_classical.as_bytes());
     ikm[32..64].copy_from_slice(ss_pqc.as_slice());
 
+    let recipient_public_key = private_key.public_key();
+    let recipient_pk_bytes = recipient_public_key.to_bytes();
+    let ct_bytes = ciphertext.to_bytes();
+    let transcript_info = compute_transcript_info(&recipient_pk_bytes, &ct_bytes);
+
     let hk = Hkdf::<Sha3_256>::new(Some(HKDF_SALT), &ikm);
     let mut okm = [0u8; SYMMETRIC_KEY_SIZE];
-    hk.expand(HKDF_INFO, &mut okm)
+    hk.expand(&transcript_info, &mut okm)
         .map_err(|e| HybridKemError::KdfFailed(format!("{e:?}")))?;
 
     // Zeroize intermediate secret buffers
