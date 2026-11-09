@@ -40,6 +40,8 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
   final _msgCiphertextController = TextEditingController();
   final _msgDecryptKeystoreController = TextEditingController();
   final _msgDecryptPasswordController = TextEditingController();
+  final _msgKeyfilePathController = TextEditingController();
+  bool _msgUseKeyfile = false;
   Uint8List? _msgCiphertextRawBytes;
   String? _msgEncryptedResultBase64;
   String? _msgDecryptedPlaintext;
@@ -53,6 +55,8 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
   final _fileDecryptOutputController = TextEditingController(text: 'test_document_restored.txt');
   final _fileKeystoreController = TextEditingController();
   final _filePasswordController = TextEditingController();
+  final _fileKeyfilePathController = TextEditingController();
+  bool _fileUseKeyfile = false;
   Uint8List? _fileSampleHeaderBytes;
   String? _fileEncryptStatus;
   String? _fileDecryptStatus;
@@ -87,12 +91,14 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     _msgCiphertextController.dispose();
     _msgDecryptKeystoreController.dispose();
     _msgDecryptPasswordController.dispose();
+    _msgKeyfilePathController.dispose();
     _fileInputController.dispose();
     _fileOutputController.dispose();
     _fileDecryptInputController.dispose();
     _fileDecryptOutputController.dispose();
     _fileKeystoreController.dispose();
     _filePasswordController.dispose();
+    _fileKeyfilePathController.dispose();
     super.dispose();
   }
 
@@ -173,12 +179,20 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     setState(() => _isDecryptingText = true);
     final sw = Stopwatch()..start();
     try {
-      final pwBytes = utf8.encode(password);
+      List<int> effectivePw = utf8.encode(password);
+      if (_msgUseKeyfile) {
+        final kfPath = _msgKeyfilePathController.text.trim();
+        if (kfPath.isEmpty || !File(kfPath).existsSync()) {
+          _showToast(widget.localeState.keyfileNotFound);
+          return;
+        }
+        effectivePw = [...effectivePw, ...File(kfPath).readAsBytesSync()];
+      }
       _msgDecryptPasswordController.clear();
 
       final decryptedBytes = await decryptBytes(
         keystorePath: keystorePath,
-        password: pwBytes,
+        password: effectivePw,
         ciphertext: ctBytes,
       );
       sw.stop();
@@ -268,12 +282,20 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     setState(() => _isDecryptingFile = true);
     final sw = Stopwatch()..start();
     try {
-      final pwBytes = utf8.encode(password);
+      List<int> effectivePw = utf8.encode(password);
+      if (_fileUseKeyfile) {
+        final kfPath = _fileKeyfilePathController.text.trim();
+        if (kfPath.isEmpty || !File(kfPath).existsSync()) {
+          _showToast(widget.localeState.keyfileNotFound);
+          return;
+        }
+        effectivePw = [...effectivePw, ...File(kfPath).readAsBytesSync()];
+      }
       _filePasswordController.clear();
 
       await decryptFile(
         keystorePath: keystorePath,
-        password: pwBytes,
+        password: effectivePw,
         inputPath: inPath,
         outputPath: outPath,
       );
@@ -633,6 +655,29 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                     }).toList(),
                   ),
                 ],
+                const SizedBox(height: 4),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: _msgUseKeyfile,
+                  title: Text(
+                    l10n.useKeyfileOption,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  onChanged: (val) => setState(() => _msgUseKeyfile = val ?? false),
+                ),
+                if (_msgUseKeyfile) ...[
+                  const SizedBox(height: 4),
+                  TextField(
+                    controller: _msgKeyfilePathController,
+                    decoration: InputDecoration(
+                      labelText: l10n.keyfilePathLabel,
+                      prefixIcon: const Icon(Icons.vpn_key_rounded, size: 18),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 FilledButton.tonalIcon(
                   onPressed: _isDecryptingText ? null : _handleDecryptBytes,
@@ -876,6 +921,29 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                         onPressed: () => setState(() => _fileKeystoreController.text = path),
                       );
                     }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 4),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: _fileUseKeyfile,
+                  title: Text(
+                    l10n.useKeyfileOption,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  onChanged: (val) => setState(() => _fileUseKeyfile = val ?? false),
+                ),
+                if (_fileUseKeyfile) ...[
+                  const SizedBox(height: 4),
+                  TextField(
+                    controller: _fileKeyfilePathController,
+                    decoration: InputDecoration(
+                      labelText: l10n.keyfilePathLabel,
+                      prefixIcon: const Icon(Icons.vpn_key_rounded, size: 18),
+                    ),
                   ),
                 ],
                 const SizedBox(height: 16),

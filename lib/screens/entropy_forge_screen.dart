@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
@@ -9,6 +11,11 @@ import 'package:pqc_kybe/widgets/holographic_keycard.dart';
 import 'package:pqc_kybe/widgets/lattice_canvas.dart';
 
 enum IdentityActionTab { forge, load }
+
+enum ProtectionScheme {
+  strongPassphrase, // 方案 A: 高强度口令 (≥12位)
+  twoFactorKeyfile, // 方案 B: 双因子密钥文件 (口令 + Keyfile)
+}
 
 class EntropyForgeScreen extends StatefulWidget {
   final IdentityState identityState;
@@ -37,6 +44,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
   );
 
   IdentityActionTab _activeActionTab = IdentityActionTab.forge;
+  ProtectionScheme _activeScheme = ProtectionScheme.strongPassphrase;
 
   static String _generateTimestampedKeystoreName() {
     final now = DateTime.now();
@@ -44,14 +52,23 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     return 'identity_${now.year}${pad2(now.month)}${pad2(now.day)}_${pad2(now.hour)}${pad2(now.minute)}.kybe';
   }
 
+  static String _generateTimestampedKeyfileName() {
+    final now = DateTime.now();
+    String pad2(int n) => n.toString().padLeft(2, '0');
+    return 'pqc_keyfile_${now.year}${pad2(now.month)}${pad2(now.day)}_${pad2(now.hour)}${pad2(now.minute)}.key';
+  }
+
   late final TextEditingController _forgePathController;
   final _forgePasswordController = TextEditingController();
   final _forgeConfirmController = TextEditingController();
+  final _forgeKeyfilePathController = TextEditingController();
   bool _forgeObscure = true;
   bool _isForging = false;
 
   late final TextEditingController _loadPathController;
   final _loadPasswordController = TextEditingController();
+  final _loadKeyfilePathController = TextEditingController();
+  bool _loadUseKeyfile = false;
   bool _loadObscure = true;
   bool _isLoadingKeystore = false;
 
@@ -59,6 +76,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
   void initState() {
     super.initState();
     _forgePathController = TextEditingController(text: _generateTimestampedKeystoreName());
+    _forgeKeyfilePathController.text = _generateTimestampedKeyfileName();
     final defaultLoad = widget.identityState.knownKeystores.isNotEmpty
         ? widget.identityState.knownKeystores.first
         : 'my_identity.kybe';
@@ -71,8 +89,10 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     _forgePathController.dispose();
     _forgePasswordController.dispose();
     _forgeConfirmController.dispose();
+    _forgeKeyfilePathController.dispose();
     _loadPathController.dispose();
     _loadPasswordController.dispose();
+    _loadKeyfilePathController.dispose();
     super.dispose();
   }
 
@@ -100,6 +120,29 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     }
   }
 
+  void _handleGenerateKeyfile() {
+    final l10n = widget.localeState;
+    final path = _forgeKeyfilePathController.text.trim();
+    final targetPath = path.isNotEmpty ? path : _generateTimestampedKeyfileName();
+
+    final rand = Random.secure();
+    final bytes = List<int>.generate(32, (_) => rand.nextInt(256));
+
+    try {
+      final file = File(targetPath);
+      if (file.parent.path.isNotEmpty && !file.parent.existsSync()) {
+        file.parent.createSync(recursive: true);
+      }
+      file.writeAsBytesSync(bytes);
+      setState(() {
+        _forgeKeyfilePathController.text = targetPath;
+      });
+      _showToast('${l10n.keyfileCreatedToast} $targetPath');
+    } catch (e) {
+      _showToast('Keyfile creation failed: $e');
+    }
+  }
+
   Future<void> _handleForgeIdentity() async {
     final l10n = widget.localeState;
     final path = _forgePathController.text.trim();
@@ -119,13 +162,35 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
       return;
     }
 
+    // Protection Scheme Validation & Password Construction
+    List<int> effectivePassword;
+    if (_activeScheme == ProtectionScheme.strongPassphrase) {
+      if (pw.length < 12) {
+        _showToast(l10n.passwordTooShortSchemeA);
+        return;
+      }
+      effectivePassword = utf8.encode(pw);
+    } else {
+      if (pw.length < 6) {
+        _showToast(l10n.passwordTooShortSchemeB);
+        return;
+      }
+      final kfPath = _forgeKeyfilePathController.text.trim();
+      if (kfPath.isEmpty || !File(kfPath).existsSync()) {
+        _showToast(l10n.keyfileNotFound);
+        return;
+      }
+      final kfBytes = File(kfPath).readAsBytesSync();
+      effectivePassword = [...utf8.encode(pw), ...kfBytes];
+    }
+
     _forgePasswordController.clear();
     _forgeConfirmController.clear();
 
     setState(() => _isForging = true);
     try {
       final info = await generateAndSaveIdentity(
-        password: utf8.encode(pw),
+        password: effectivePassword,
         outputPath: path,
       );
 
@@ -134,7 +199,6 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
 
       if (!mounted) return;
       _showToast(l10n.identityForgedSuccess);
-      // Auto refresh path to next timestamp for future identities
       setState(() {
         _forgePathController.text = _generateTimestampedKeystoreName();
       });
@@ -156,13 +220,26 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
       return;
     }
 
+    List<int> effectivePassword;
+    if (_loadUseKeyfile) {
+      final kfPath = _loadKeyfilePathController.text.trim();
+      if (kfPath.isEmpty || !File(kfPath).existsSync()) {
+        _showToast(l10n.keyfileNotFound);
+        return;
+      }
+      final kfBytes = File(kfPath).readAsBytesSync();
+      effectivePassword = [...utf8.encode(pw), ...kfBytes];
+    } else {
+      effectivePassword = utf8.encode(pw);
+    }
+
     _loadPasswordController.clear();
     setState(() => _isLoadingKeystore = true);
 
     try {
       final info = await loadPublicKeyFromKeystore(
         keystorePath: path,
-        password: utf8.encode(pw),
+        password: effectivePassword,
       );
 
       widget.identityState.setIdentity(info, path);
@@ -182,6 +259,69 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     );
   }
 
+  Widget _buildPasswordStrengthMeter(
+    String pw,
+    ColorScheme colorScheme,
+    LocaleState l10n,
+  ) {
+    final len = pw.length;
+    final double score;
+    final Color color;
+    final String label;
+
+    if (len < 12) {
+      score = (len / 12.0).clamp(0.0, 0.85);
+      color = colorScheme.error;
+      label = '${l10n.pwStrengthWeak} ($len/12)';
+    } else if (len < 16) {
+      score = 0.75;
+      color = const Color(0xFFE6A23C);
+      label = '${l10n.pwStrengthGood} ($len/16)';
+    } else {
+      score = 1.0;
+      color = const Color(0xFF67C23A);
+      label = '${l10n.pwStrengthStrong} (≥16)';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
+            ),
+            Text(
+              '$len ${l10n.charsLabel.replaceAll('/', '').trim()}',
+              style: M3Theme.mono(
+                context,
+                fontSize: 10,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: score,
+            minHeight: 4,
+            backgroundColor: colorScheme.surfaceContainerHighest,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -198,7 +338,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Left Column: Interactive Canvas & Hex Matrix in a safe scrollable column
+                // Left Column: Interactive Canvas & Hex Matrix
                 Expanded(
                   flex: 6,
                   child: SingleChildScrollView(
@@ -324,6 +464,80 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
 
             // Tab A: Forge Form
             if (_activeActionTab == IdentityActionTab.forge) ...[
+              // Protection Scheme Choice: Scheme A vs Scheme B
+              Text(
+                l10n.schemeLabel,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              SegmentedButton<ProtectionScheme>(
+                segments: [
+                  ButtonSegment(
+                    value: ProtectionScheme.strongPassphrase,
+                    label: Text(
+                      l10n.isZh ? '方案 A: 高强度口令' : 'Scheme A: Passphrase',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    icon: const Icon(Icons.password_rounded, size: 16),
+                  ),
+                  ButtonSegment(
+                    value: ProtectionScheme.twoFactorKeyfile,
+                    label: Text(
+                      l10n.isZh ? '方案 B: 双因子 Keyfile' : 'Scheme B: 2FA Keyfile',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    icon: const Icon(Icons.vpn_key_rounded, size: 16),
+                  ),
+                ],
+                selected: {_activeScheme},
+                onSelectionChanged: (set) {
+                  setState(() => _activeScheme = set.first);
+                },
+              ),
+
+              const SizedBox(height: 8),
+
+              // Scheme Description Card
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      _activeScheme == ProtectionScheme.strongPassphrase
+                          ? Icons.shield_rounded
+                          : Icons.security_rounded,
+                      size: 16,
+                      color: colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _activeScheme == ProtectionScheme.strongPassphrase
+                            ? l10n.schemeStrongDesc
+                            : l10n.schemeKeyfileDesc,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colorScheme.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              // Keystore Output Path
               TextField(
                 controller: _forgePathController,
                 decoration: InputDecoration(
@@ -340,12 +554,18 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
                   ),
                 ),
               ),
+
               const SizedBox(height: 10),
+
+              // Password Field
               TextField(
                 controller: _forgePasswordController,
                 obscureText: _forgeObscure,
+                onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  labelText: l10n.masterPassword,
+                  labelText: _activeScheme == ProtectionScheme.strongPassphrase
+                      ? '${l10n.masterPassword} (≥12位)'
+                      : '${l10n.masterPassword} (≥6位)',
                   prefixIcon: const Icon(Icons.lock_outline, size: 18),
                   suffixIcon: IconButton(
                     icon: Icon(
@@ -356,7 +576,19 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
                   ),
                 ),
               ),
+
+              // Live Password Strength Indicator for Scheme A
+              if (_activeScheme == ProtectionScheme.strongPassphrase &&
+                  _forgePasswordController.text.isNotEmpty)
+                _buildPasswordStrengthMeter(
+                  _forgePasswordController.text,
+                  colorScheme,
+                  l10n,
+                ),
+
               const SizedBox(height: 10),
+
+              // Confirm Password Field
               TextField(
                 controller: _forgeConfirmController,
                 obscureText: _forgeObscure,
@@ -365,7 +597,26 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
                   prefixIcon: const Icon(Icons.check_circle_outline, size: 18),
                 ),
               ),
+
+              // Keyfile Input Field for Scheme B
+              if (_activeScheme == ProtectionScheme.twoFactorKeyfile) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _forgeKeyfilePathController,
+                  decoration: InputDecoration(
+                    labelText: l10n.keyfilePathLabel,
+                    prefixIcon: const Icon(Icons.insert_drive_file_outlined, size: 18),
+                    suffixIcon: IconButton(
+                      tooltip: l10n.generateNewKeyfile,
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                      onPressed: _handleGenerateKeyfile,
+                    ),
+                  ),
+                ),
+              ],
+
               const SizedBox(height: 12),
+
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
@@ -375,7 +626,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.shield_outlined, size: 16, color: colorScheme.onSecondaryContainer),
+                    Icon(Icons.lock_clock_outlined, size: 16, color: colorScheme.onSecondaryContainer),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -390,7 +641,9 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
                   ],
                 ),
               ),
+
               const SizedBox(height: 16),
+
               FilledButton.icon(
                 onPressed: (_status.isReady && !_isForging) ? _handleForgeIdentity : null,
                 icon: _isForging
@@ -466,6 +719,30 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
                   ),
                 ),
               ),
+              const SizedBox(height: 6),
+              // Keyfile Checkbox for Scheme B Keystores
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                value: _loadUseKeyfile,
+                title: Text(
+                  l10n.useKeyfileOption,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                onChanged: (val) => setState(() => _loadUseKeyfile = val ?? false),
+              ),
+              if (_loadUseKeyfile) ...[
+                const SizedBox(height: 4),
+                TextField(
+                  controller: _loadKeyfilePathController,
+                  decoration: InputDecoration(
+                    labelText: l10n.keyfilePathLabel,
+                    prefixIcon: const Icon(Icons.vpn_key_rounded, size: 18),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               FilledButton.tonalIcon(
                 onPressed: _isLoadingKeystore ? null : _handleLoadKeystore,

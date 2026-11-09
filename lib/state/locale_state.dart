@@ -117,6 +117,36 @@ class LocaleState extends ChangeNotifier {
   String get passwordEmpty => isZh ? '口令不能为空' : 'Password cannot be empty';
   String get specifyKeystorePath => isZh ? '请指定密钥库文件保存路径' : 'Please specify a keystore path';
   String get identityForgedSuccess => isZh ? '后量子身份铸造成功' : 'IDENTITY FORGED SUCCESSFULLY';
+
+  // Protection Schemes & Keyfile
+  String get schemeLabel => isZh ? '安全保护方案' : 'PROTECTION SCHEME';
+  String get schemeStrongPassphrase => isZh ? '方案 A: 高强度口令 (≥12位)' : 'Scheme A: Strong Passphrase (≥12 chars)';
+  String get schemeTwoFactorKeyfile => isZh ? '方案 B: 双因子密钥文件 (口令 + Keyfile)' : 'Scheme B: 2FA Keyfile (Password + Keyfile)';
+  String get schemeStrongDesc => isZh
+      ? '纯记忆口令模式。无需外部物理文件，强制要求 12 位以上高熵组合，完全依赖强大的 Argon2id 内存硬度防御离线暴力破解。'
+      : 'Memory-only passphrase mode. No external file needed, strictly requires 12+ characters to defend against offline brute force with Argon2id memory hardness.';
+  String get schemeKeyfileDesc => isZh
+      ? '双因子物理隔离模式。口令可设为较短易记（≥6位），但必须结合外部 Keyfile 密钥文件（如放在 U 盘）。黑客若没有物理文件，绝对无法暴力破解。'
+      : 'Two-factor physical isolation mode. Password can be shorter (≥6 chars), but strictly binds to an external Keyfile (e.g. stored on a USB drive). Impossible to crack without the physical file.';
+  String get keyfilePathLabel => isZh ? 'Keyfile 物理密钥文件路径' : 'Keyfile Path (.key)';
+  String get generateNewKeyfile => isZh ? '生成新 Keyfile' : 'Generate New Keyfile';
+  String get keyfileCreatedToast => isZh ? '32 字节高熵 Keyfile 已生成并保存:' : '32-byte high-entropy Keyfile generated:';
+  String get keyfileNotFound => isZh ? '指定的 Keyfile 文件不存在，请核对路径' : 'Keyfile not found at specified path';
+  String get keyfileRequired => isZh ? '方案 B 必须指定或生成物理 Keyfile' : 'Scheme B requires a valid Keyfile';
+  String get passwordTooShortSchemeA => isZh ? '方案 A 强制要求口令长度至少为 12 位' : 'Scheme A requires at least 12 characters';
+  String get passwordTooShortSchemeB => isZh ? '方案 B 口令长度至少为 6 位' : 'Scheme B requires at least 6 characters';
+  String get useKeyfileOption => isZh ? '附加 Keyfile 密钥文件' : 'Attach Keyfile';
+  String get pwStrengthWeak => isZh ? '弱 (不足 12 位)' : 'Weak (<12 chars)';
+  String get pwStrengthGood => isZh ? '良好 (12-15 位)' : 'Good (12-15 chars)';
+  String get pwStrengthStrong => isZh ? '极强 (≥16 位)' : 'Strong (≥16 chars)';
+
+  // Keystore Backup Copy (Scene A)
+  String get backupKeystore => isZh ? '另存为备份副本' : 'Backup Copy';
+  String get backupDialogTitle => isZh ? '另存密钥库备份副本' : 'Save Keystore Backup Copy';
+  String get backupTargetLocation => isZh ? '备份副本保存目标路径' : 'Backup Destination Path';
+  String get createBackup => isZh ? '创建备份' : 'Create Backup';
+  String get backupSuccessToast => isZh ? '密钥库副本已成功备份至:' : 'Keystore backup saved to:';
+  String get sourceKeystoreNotFound => isZh ? '当前密钥库源文件不存在' : 'Current source keystore file not found';
   String get securedWithArgon2 => isZh
       ? '已通过 Argon2id + XChaCha20Poly1305 高强度封印保护'
       : 'Secured with Argon2id + XChaCha20Poly1305';
