@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.14.0-beta.2";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 755182159;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 531326102;
 
 // Section: executor
 
@@ -102,6 +102,7 @@ fn wire__crate__api__pqc_api__decrypt_bytes_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_keystore_path = <String>::sse_decode(&mut deserializer);
             let api_password = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_keyfile_path = <Option<String>>::sse_decode(&mut deserializer);
             let api_ciphertext = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -109,6 +110,7 @@ fn wire__crate__api__pqc_api__decrypt_bytes_impl(
                     let output_ok = crate::api::pqc_api::decrypt_bytes(
                         api_keystore_path,
                         api_password,
+                        api_keyfile_path,
                         api_ciphertext,
                     )?;
                     std::result::Result::Ok(output_ok)
@@ -141,6 +143,7 @@ fn wire__crate__api__pqc_api__decrypt_file_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_keystore_path = <String>::sse_decode(&mut deserializer);
             let api_password = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_keyfile_path = <Option<String>>::sse_decode(&mut deserializer);
             let api_input_path = <String>::sse_decode(&mut deserializer);
             let api_output_path = <String>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -149,6 +152,7 @@ fn wire__crate__api__pqc_api__decrypt_file_impl(
                     let output_ok = crate::api::pqc_api::decrypt_file(
                         api_keystore_path,
                         api_password,
+                        api_keyfile_path,
                         api_input_path,
                         api_output_path,
                     )?;
@@ -257,14 +261,49 @@ fn wire__crate__api__pqc_api__generate_and_save_identity_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_password = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_keyfile_path = <Option<String>>::sse_decode(&mut deserializer);
             let api_output_path = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::pqc_api::generate_and_save_identity(
                         api_password,
+                        api_keyfile_path,
                         api_output_path,
                     )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__pqc_api__generate_keyfile_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "generate_keyfile",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_output_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::pqc_api::generate_keyfile(api_output_path)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -417,12 +456,14 @@ fn wire__crate__api__pqc_api__load_public_key_from_keystore_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_keystore_path = <String>::sse_decode(&mut deserializer);
             let api_password = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_keyfile_path = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::pqc_api::load_public_key_from_keystore(
                         api_keystore_path,
                         api_password,
+                        api_keyfile_path,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -527,6 +568,17 @@ impl SseDecode for Vec<u8> {
     }
 }
 
+impl SseDecode for Option<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<String>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for crate::api::pqc_api::PublicKeyInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -584,8 +636,9 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        9 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__pqc_api__load_public_key_from_keystore_impl(
+        7 => wire__crate__api__pqc_api__generate_keyfile_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__pqc_api__load_public_key_from_keystore_impl(
             port,
             ptr,
             rust_vec_len,
@@ -608,10 +661,10 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        7 => wire__crate__api__pqc_api__get_entropy_status_impl(ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__pqc_api__init_entropy_session_impl(ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__pqc_api__push_physical_event_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__pqc_api__get_entropy_status_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__pqc_api__init_entropy_session_impl(ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__pqc_api__push_physical_event_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -700,6 +753,16 @@ impl SseEncode for Vec<u8> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <u8>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <String>::sse_encode(value, serializer);
         }
     }
 }

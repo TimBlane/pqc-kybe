@@ -1,9 +1,13 @@
+use std::sync::Mutex;
 use rand_core::OsRng;
 use rust_lib_pqc_kybe::crypto::entropy::{EntropyError, EntropyPool, LockedSeed};
 use rust_lib_pqc_kybe::crypto::hybrid_kem::{
     generate_keypair, hybrid_decapsulate, hybrid_encapsulate, HybridCiphertext, HybridPublicKey,
     HYBRID_CIPHERTEXT_SIZE, HYBRID_PUBKEY_SIZE,
 };
+
+/// Serializes integration tests sharing global `pqc_api::ENTROPY_SESSION`.
+static API_ENTROPY_TEST_MUTEX: Mutex<()> = Mutex::new(());
 
 #[test]
 fn test_straight_line_low_entropy_penalty() {
@@ -516,6 +520,7 @@ fn test_container_header_stealth_blindness() {
 
 #[test]
 fn test_api_full_workflow() {
+    let _api_lock = API_ENTROPY_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
     let temp_dir = std::env::temp_dir().join(format!(
         "pqc_test_{}",
         std::time::SystemTime::now()
@@ -550,9 +555,9 @@ fn test_api_full_workflow() {
     assert!(status.is_ready, "Entropy pool must reach 100%");
     assert_eq!(status.visual_digest_hex.len(), 64);
 
-    // 3. Generate and save identity
+    // 3. Generate and save identity (Scheme A: password only)
     let password = b"MyStrongPassword123!".to_vec();
-    let pk_info = pqc_api::generate_and_save_identity(password.clone(), keystore_path.clone())
+    let pk_info = pqc_api::generate_and_save_identity(password.clone(), None, keystore_path.clone())
         .expect("Generate and save identity");
 
     assert_eq!(pk_info.public_key_bytes.len(), 1600);
@@ -562,8 +567,9 @@ fn test_api_full_workflow() {
     assert!(std::path::Path::new(&keystore_path).exists());
 
     // 4. Load public key from keystore
-    let loaded_pk = pqc_api::load_public_key_from_keystore(keystore_path.clone(), password.clone())
-        .expect("Load keystore");
+    let loaded_pk =
+        pqc_api::load_public_key_from_keystore(keystore_path.clone(), password.clone(), None)
+            .expect("Load keystore");
     assert_eq!(loaded_pk.public_key_bytes, pk_info.public_key_bytes);
     assert_eq!(loaded_pk.fingerprint_hex, pk_info.fingerprint_hex);
 
@@ -583,6 +589,7 @@ fn test_api_full_workflow() {
     pqc_api::decrypt_file(
         keystore_path.clone(),
         password.clone(),
+        None,
         enc_path.clone(),
         dec_path.clone(),
     )
@@ -592,5 +599,134 @@ fn test_api_full_workflow() {
     assert_eq!(restored_file_content, secret_file_content);
 
     // Cleanup
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn test_keyfile_generation_strict_validation_and_zeroization() {
+    use rust_lib_pqc_kybe::api::pqc_api;
+    use rust_lib_pqc_kybe::crypto::container::{prepare_keystore_secret, ContainerError, KEYFILE_SIZE};
+
+    let temp_dir = std::env::temp_dir().join(format!(
+        "pqc_keyfile_val_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let _ = std::fs::create_dir_all(&temp_dir);
+
+    // 1. Only .key extension is allowed when generating a keyfile
+    let non_key_gen = temp_dir.join("not_a_key.txt");
+    assert!(pqc_api::generate_keyfile(non_key_gen.to_str().unwrap().to_string()).is_err());
+    assert!(!non_key_gen.exists());
+
+    // 2. Valid keyfile generates exactly 32 bytes
+    let valid_key = temp_dir.join("master.key");
+    pqc_api::generate_keyfile(valid_key.to_str().unwrap().to_string())
+        .expect("Generate 32-byte .key");
+    assert_eq!(std::fs::metadata(&valid_key).unwrap().len(), KEYFILE_SIZE as u64);
+
+    // 3. Reject non-.key file even if it has 32 bytes
+    let disguised = temp_dir.join("photo.jpg");
+    std::fs::write(&disguised, [0xAAu8; KEYFILE_SIZE]).unwrap();
+    let mut pw = b"123456".to_vec();
+    let err = prepare_keystore_secret(&mut pw, Some(disguised.to_str().unwrap())).unwrap_err();
+    assert!(matches!(err, ContainerError::InvalidKeyfile(_)));
+    assert!(pw.is_empty(), "Password must be zeroized & cleared on error");
+
+    // 4. Reject 0-byte, 31-byte, and 33-byte .key files
+    for bad_len in [0usize, 31, 33] {
+        let bad_key = temp_dir.join(format!("bad_{bad_len}.key"));
+        std::fs::write(&bad_key, vec![0xBBu8; bad_len]).unwrap();
+        let mut pw2 = b"secret".to_vec();
+        let res = prepare_keystore_secret(&mut pw2, Some(bad_key.to_str().unwrap()));
+        assert!(matches!(res, Err(ContainerError::InvalidKeyfile(_))));
+        assert!(pw2.is_empty(), "Password must be zeroized & cleared on bad size");
+    }
+
+    // 5. Success binds deterministically via domain separation & zeroizes raw password
+    let mut pw_a = b"secret".to_vec();
+    let mut pw_b = b"secret".to_vec();
+    let derived_a = prepare_keystore_secret(&mut pw_a, Some(valid_key.to_str().unwrap())).unwrap();
+    let derived_b = prepare_keystore_secret(&mut pw_b, Some(valid_key.to_str().unwrap())).unwrap();
+    assert_eq!(derived_a, derived_b);
+    assert_eq!(derived_a.len(), 32);
+    assert!(pw_a.is_empty());
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn test_keyfile_workflow_multi_keystore_and_entropy_preservation() {
+    use rust_lib_pqc_kybe::api::pqc_api;
+
+    let _api_lock = API_ENTROPY_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    let temp_dir = std::env::temp_dir().join(format!(
+        "pqc_keyfile_wf_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let _ = std::fs::create_dir_all(&temp_dir);
+
+    let keyfile_path = temp_dir.join("shared.key").to_str().unwrap().to_string();
+    let wrong_keyfile_path = temp_dir.join("other.key").to_str().unwrap().to_string();
+    let bad_ext_path = temp_dir.join("fake.txt").to_str().unwrap().to_string();
+    let vault_a = temp_dir.join("vault_a.kybe").to_str().unwrap().to_string();
+    let vault_b = temp_dir.join("vault_b.kybe").to_str().unwrap().to_string();
+
+    pqc_api::generate_keyfile(keyfile_path.clone()).expect("Create shared.key");
+    pqc_api::generate_keyfile(wrong_keyfile_path.clone()).expect("Create other.key");
+    std::fs::write(&bad_ext_path, [0x55u8; 32]).unwrap();
+
+    // Helper closure to saturate entropy pool
+    let saturate_pool = || {
+        pqc_api::init_entropy_session().expect("Init entropy");
+        let mut t = 1_000_000u64;
+        let mut x = 100.0;
+        let mut y = 100.0;
+        let mut status = pqc_api::get_entropy_status().expect("Get status");
+        let mut i = 0;
+        while !status.is_ready && i < 2000 {
+            let angle = (i as f64 * 0.47).sin() * 3.14;
+            let step = 15.0 + (i as f64 * 0.31).cos() * 8.0;
+            x += angle.cos() * step;
+            y += angle.sin() * step;
+            t += 8000 + ((i * 17) % 7000);
+            status = pqc_api::push_physical_event(x, y, t, 0.8, 0.02, -0.01, 0.03).expect("Push");
+            i += 1;
+        }
+        assert!(status.is_ready);
+    };
+
+    saturate_pool();
+    let pw = b"123456".to_vec();
+
+    // Calling generate_and_save_identity with invalid keyfile MUST fail BEFORE consuming entropy
+    let err = pqc_api::generate_and_save_identity(pw.clone(), Some(bad_ext_path), vault_a.clone());
+    assert!(err.is_err());
+
+    // Immediately retrying with valid .key succeeds without re-collecting entropy
+    let pk_a = pqc_api::generate_and_save_identity(pw.clone(), Some(keyfile_path.clone()), vault_a.clone())
+        .expect("Forge vault_a with shared.key");
+
+    // Same keyfile can forge a second independent keystore
+    saturate_pool();
+    let pk_b = pqc_api::generate_and_save_identity(pw.clone(), Some(keyfile_path.clone()), vault_b.clone())
+        .expect("Forge vault_b with shared.key");
+    assert_ne!(pk_a.fingerprint_hex, pk_b.fingerprint_hex);
+
+    // Unlock and decrypt with correct keyfile succeeds; without keyfile or wrong keyfile fails
+    let ct_a = pqc_api::encrypt_bytes(pk_a.public_key_bytes, b"vault-a-secret".to_vec()).unwrap();
+    let pt_a = pqc_api::decrypt_bytes(vault_a.clone(), pw.clone(), Some(keyfile_path.clone()), ct_a.clone())
+        .expect("Decrypt vault_a with shared.key");
+    assert_eq!(pt_a, b"vault-a-secret");
+
+    assert!(pqc_api::decrypt_bytes(vault_a.clone(), pw.clone(), None, ct_a.clone()).is_err());
+    assert!(pqc_api::decrypt_bytes(vault_a, pw.clone(), Some(wrong_keyfile_path), ct_a).is_err());
+    assert!(pqc_api::load_public_key_from_keystore(vault_b, pw, Some(keyfile_path)).is_ok());
+
     let _ = std::fs::remove_dir_all(&temp_dir);
 }

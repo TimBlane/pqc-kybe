@@ -3,10 +3,13 @@ use sha3::{Digest, Sha3_256};
 use zeroize::Zeroize;
 
 use crate::crypto::container::{
-    decrypt_stream, encrypt_stream, export_keystore, import_keystore,
+    decrypt_stream, encrypt_stream, export_keystore, generate_keyfile_file, import_keystore,
+    prepare_keystore_secret,
 };
 use crate::crypto::entropy::EntropyPool;
-use crate::crypto::hybrid_kem::{generate_keypair, HybridPublicKey, HYBRID_PUBKEY_SIZE};
+use crate::crypto::hybrid_kem::{
+    generate_keypair, HybridKeyPair, HybridPublicKey, HYBRID_PUBKEY_SIZE,
+};
 
 /// Global in-memory entropy session.
 /// Never leaks seeds or raw key material across FFI boundary.
@@ -111,13 +114,42 @@ pub fn compute_public_key_fingerprint(public_key_bytes: Vec<u8>) -> Result<Strin
     Ok(fingerprint_hex)
 }
 
+/// Generates a dedicated 32-byte cryptographically random `.key` Keyfile
+/// directly in Rust using `OsRng`, keeping raw keyfile bytes off the Dart heap.
+pub fn generate_keyfile(output_path: String) -> Result<(), String> {
+    generate_keyfile_file(std::path::Path::new(&output_path))
+        .map_err(|e| format!("Failed to generate keyfile: {e}"))
+}
+
+fn unlock_keystore_from_file(
+    keystore_path: &str,
+    password: &mut Vec<u8>,
+    keyfile_path: Option<&str>,
+) -> Result<HybridKeyPair, String> {
+    let envelope = match std::fs::read(keystore_path) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            password.zeroize();
+            return Err(format!("Failed to read keystore file '{keystore_path}': {e}"));
+        }
+    };
+
+    let mut secret = prepare_keystore_secret(password, keyfile_path)
+        .map_err(|e| format!("Failed to unlock keystore: {e}"))?;
+
+    import_keystore(&envelope, &mut secret)
+        .map_err(|e| format!("Failed to unlock keystore: {e}"))
+}
+
 /// Finalizes the accumulated physical entropy, deterministically derives a hybrid keypair,
 /// seals the private seed into an Argon2id + XChaCha20Poly1305 keystore envelope,
 /// writes it to `output_path`, and resets the entropy pool.
 ///
-/// The password buffer is immediately zeroized in Rust memory.
+/// When `keyfile_path` is provided, binds the password with the strictly validated 32-byte `.key`
+/// file inside Rust via domain-separated SHA3-256 and zeroizes all secret buffers immediately.
 pub fn generate_and_save_identity(
     mut password: Vec<u8>,
+    keyfile_path: Option<String>,
     output_path: String,
 ) -> Result<PublicKeyInfo, String> {
     let mut guard = ENTROPY_SESSION.lock().map_err(|e| {
@@ -141,8 +173,12 @@ pub fn generate_and_save_identity(
         ));
     }
 
+    // Prepare/validate password + optional keyfile BEFORE consuming the entropy pool
+    let mut secret = prepare_keystore_secret(&mut password, keyfile_path.as_deref())
+        .map_err(|e| format!("Failed to prepare keystore protection secret: {e}"))?;
+
     let seed = pool.finalize_seed().map_err(|e| {
-        password.zeroize();
+        secret.zeroize();
         format!("Entropy finalization failed: {e}")
     })?;
 
@@ -152,7 +188,7 @@ pub fn generate_and_save_identity(
     let keypair = generate_keypair(&seed);
     let pubkey_bytes = keypair.public.to_bytes();
 
-    let envelope = export_keystore(&seed, &keypair, &mut password)
+    let envelope = export_keystore(&seed, &keypair, &mut secret)
         .map_err(|e| format!("Failed to generate keystore envelope: {e}"))?;
 
     // Ensure target directory exists
@@ -173,19 +209,14 @@ pub fn generate_and_save_identity(
     })
 }
 
-/// Unlocks an existing keystore file with the given password to extract public key and fingerprint.
-/// The password buffer is immediately zeroized in Rust memory.
+/// Unlocks an existing keystore file with the given password and optional `.key` keyfile
+/// to extract public key and fingerprint. Secret buffers are immediately zeroized in Rust.
 pub fn load_public_key_from_keystore(
     keystore_path: String,
     mut password: Vec<u8>,
+    keyfile_path: Option<String>,
 ) -> Result<PublicKeyInfo, String> {
-    let envelope = std::fs::read(&keystore_path).map_err(|e| {
-        password.zeroize();
-        format!("Failed to read keystore file '{keystore_path}': {e}")
-    })?;
-
-    let keypair = import_keystore(&envelope, &mut password)
-        .map_err(|e| format!("Failed to unlock keystore: {e}"))?;
+    let keypair = unlock_keystore_from_file(&keystore_path, &mut password, keyfile_path.as_deref())?;
 
     let pubkey_bytes = keypair.public.to_bytes();
     let fingerprint_hex = compute_public_key_fingerprint(pubkey_bytes.to_vec())?;
@@ -208,20 +239,15 @@ pub fn encrypt_bytes(
         .map_err(|e| format!("Encryption failed: {e}"))
 }
 
-/// Decrypts raw ciphertext bytes using a password-protected keystore file.
-/// The password buffer is immediately zeroized in Rust memory.
+/// Decrypts raw ciphertext bytes using a password-protected keystore file and optional `.key` keyfile.
+/// Secret buffers are immediately zeroized in Rust memory.
 pub fn decrypt_bytes(
     keystore_path: String,
     mut password: Vec<u8>,
+    keyfile_path: Option<String>,
     ciphertext: Vec<u8>,
 ) -> Result<Vec<u8>, String> {
-    let envelope = std::fs::read(&keystore_path).map_err(|e| {
-        password.zeroize();
-        format!("Failed to read keystore file '{keystore_path}': {e}")
-    })?;
-
-    let keypair = import_keystore(&envelope, &mut password)
-        .map_err(|e| format!("Failed to unlock keystore: {e}"))?;
+    let keypair = unlock_keystore_from_file(&keystore_path, &mut password, keyfile_path.as_deref())?;
 
     crate::crypto::container::decrypt_bytes(&keypair.private, &ciphertext)
         .map_err(|e| format!("Decryption failed: {e}"))
@@ -257,22 +283,17 @@ pub fn encrypt_file(
     Ok(())
 }
 
-/// Decrypts an encrypted file at `input_path` to `output_path` using a password-protected keystore file.
-/// Verifies each chunk's authenticity and sequence before writing to disk.
-/// The password buffer is immediately zeroized in Rust memory.
+/// Decrypts an encrypted file at `input_path` to `output_path` using a password-protected keystore file
+/// and optional `.key` keyfile. Verifies each chunk's authenticity and sequence before writing to disk.
+/// Secret buffers are immediately zeroized in Rust memory.
 pub fn decrypt_file(
     keystore_path: String,
     mut password: Vec<u8>,
+    keyfile_path: Option<String>,
     input_path: String,
     output_path: String,
 ) -> Result<(), String> {
-    let envelope = std::fs::read(&keystore_path).map_err(|e| {
-        password.zeroize();
-        format!("Failed to read keystore file '{keystore_path}': {e}")
-    })?;
-
-    let keypair = import_keystore(&envelope, &mut password)
-        .map_err(|e| format!("Failed to unlock keystore: {e}"))?;
+    let keypair = unlock_keystore_from_file(&keystore_path, &mut password, keyfile_path.as_deref())?;
 
     let reader = std::fs::File::open(&input_path)
         .map_err(|e| format!("Failed to open encrypted file '{input_path}': {e}"))?;

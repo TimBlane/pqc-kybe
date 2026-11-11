@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.14.0-beta.2';
 
   @override
-  int get rustContentHash => 755182159;
+  int get rustContentHash => 531326102;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -89,12 +89,14 @@ abstract class RustLibApi extends BaseApi {
   Future<Uint8List> crateApiPqcApiDecryptBytes({
     required String keystorePath,
     required List<int> password,
+    String? keyfilePath,
     required List<int> ciphertext,
   });
 
   Future<void> crateApiPqcApiDecryptFile({
     required String keystorePath,
     required List<int> password,
+    String? keyfilePath,
     required String inputPath,
     required String outputPath,
   });
@@ -112,8 +114,11 @@ abstract class RustLibApi extends BaseApi {
 
   Future<PublicKeyInfo> crateApiPqcApiGenerateAndSaveIdentity({
     required List<int> password,
+    String? keyfilePath,
     required String outputPath,
   });
+
+  Future<void> crateApiPqcApiGenerateKeyfile({required String outputPath});
 
   EntropyStatus crateApiPqcApiGetEntropyStatus();
 
@@ -126,6 +131,7 @@ abstract class RustLibApi extends BaseApi {
   Future<PublicKeyInfo> crateApiPqcApiLoadPublicKeyFromKeystore({
     required String keystorePath,
     required List<int> password,
+    String? keyfilePath,
   });
 
   EntropyStatus crateApiPqcApiPushPhysicalEvent({
@@ -179,6 +185,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<Uint8List> crateApiPqcApiDecryptBytes({
     required String keystorePath,
     required List<int> password,
+    String? keyfilePath,
     required List<int> ciphertext,
   }) {
     return handler.executeNormal(
@@ -187,6 +194,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(keystorePath, serializer);
           sse_encode_list_prim_u_8_loose(password, serializer);
+          sse_encode_opt_String(keyfilePath, serializer);
           sse_encode_list_prim_u_8_loose(ciphertext, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -200,7 +208,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiPqcApiDecryptBytesConstMeta,
-        argValues: [keystorePath, password, ciphertext],
+        argValues: [keystorePath, password, keyfilePath, ciphertext],
         apiImpl: this,
       ),
     );
@@ -208,13 +216,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiPqcApiDecryptBytesConstMeta => const TaskConstMeta(
     debugName: "decrypt_bytes",
-    argNames: ["keystorePath", "password", "ciphertext"],
+    argNames: ["keystorePath", "password", "keyfilePath", "ciphertext"],
   );
 
   @override
   Future<void> crateApiPqcApiDecryptFile({
     required String keystorePath,
     required List<int> password,
+    String? keyfilePath,
     required String inputPath,
     required String outputPath,
   }) {
@@ -224,6 +233,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(keystorePath, serializer);
           sse_encode_list_prim_u_8_loose(password, serializer);
+          sse_encode_opt_String(keyfilePath, serializer);
           sse_encode_String(inputPath, serializer);
           sse_encode_String(outputPath, serializer);
           pdeCallFfi(
@@ -238,7 +248,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiPqcApiDecryptFileConstMeta,
-        argValues: [keystorePath, password, inputPath, outputPath],
+        argValues: [keystorePath, password, keyfilePath, inputPath, outputPath],
         apiImpl: this,
       ),
     );
@@ -246,7 +256,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiPqcApiDecryptFileConstMeta => const TaskConstMeta(
     debugName: "decrypt_file",
-    argNames: ["keystorePath", "password", "inputPath", "outputPath"],
+    argNames: [
+      "keystorePath",
+      "password",
+      "keyfilePath",
+      "inputPath",
+      "outputPath",
+    ],
   );
 
   @override
@@ -322,6 +338,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<PublicKeyInfo> crateApiPqcApiGenerateAndSaveIdentity({
     required List<int> password,
+    String? keyfilePath,
     required String outputPath,
   }) {
     return handler.executeNormal(
@@ -329,6 +346,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(password, serializer);
+          sse_encode_opt_String(keyfilePath, serializer);
           sse_encode_String(outputPath, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -342,7 +360,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiPqcApiGenerateAndSaveIdentityConstMeta,
-        argValues: [password, outputPath],
+        argValues: [password, keyfilePath, outputPath],
         apiImpl: this,
       ),
     );
@@ -351,7 +369,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiPqcApiGenerateAndSaveIdentityConstMeta =>
       const TaskConstMeta(
         debugName: "generate_and_save_identity",
-        argNames: ["password", "outputPath"],
+        argNames: ["password", "keyfilePath", "outputPath"],
+      );
+
+  @override
+  Future<void> crateApiPqcApiGenerateKeyfile({required String outputPath}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(outputPath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPqcApiGenerateKeyfileConstMeta,
+        argValues: [outputPath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPqcApiGenerateKeyfileConstMeta =>
+      const TaskConstMeta(
+        debugName: "generate_keyfile",
+        argNames: ["outputPath"],
       );
 
   @override
@@ -360,7 +409,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_entropy_status,
@@ -383,7 +432,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(name, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -408,7 +457,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 10,
             port: port_,
           );
         },
@@ -432,7 +481,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -452,6 +501,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<PublicKeyInfo> crateApiPqcApiLoadPublicKeyFromKeystore({
     required String keystorePath,
     required List<int> password,
+    String? keyfilePath,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -459,10 +509,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(keystorePath, serializer);
           sse_encode_list_prim_u_8_loose(password, serializer);
+          sse_encode_opt_String(keyfilePath, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 12,
             port: port_,
           );
         },
@@ -471,7 +522,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiPqcApiLoadPublicKeyFromKeystoreConstMeta,
-        argValues: [keystorePath, password],
+        argValues: [keystorePath, password, keyfilePath],
         apiImpl: this,
       ),
     );
@@ -480,7 +531,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiPqcApiLoadPublicKeyFromKeystoreConstMeta =>
       const TaskConstMeta(
         debugName: "load_public_key_from_keystore",
-        argNames: ["keystorePath", "password"],
+        argNames: ["keystorePath", "password", "keyfilePath"],
       );
 
   @override
@@ -504,7 +555,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(gyroX, serializer);
           sse_encode_f_64(gyroY, serializer);
           sse_encode_f_64(gyroZ, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_entropy_status,
@@ -573,6 +624,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
   }
 
   @protected
@@ -651,6 +708,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
   }
 
   @protected
@@ -734,6 +802,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
+    }
   }
 
   @protected

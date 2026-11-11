@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:pqc_kybe/services/file_dialog_helper.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
@@ -134,16 +133,22 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     }
   }
 
-  Future<void> _pickForgeKeyfileOpen() async {
+  Future<void> _pickKeyfileInto(TextEditingController controller) async {
     final picked = await FileDialogHelper.pickKeyfileOpen(
-      currentPath: _forgeKeyfilePathController.text,
+      currentPath: controller.text,
     );
-    if (picked != null && mounted) {
-      setState(() {
-        _forgeKeyfilePathController.text = picked;
-      });
+    if (picked == null || !mounted) return;
+    final validation = FileDialogHelper.validateKeyfile(picked);
+    if (validation != KeyfileValidationResult.valid) {
+      _showToast(widget.localeState.keyfileErrorMessage(validation));
+      return;
     }
+    setState(() {
+      controller.text = picked;
+    });
   }
+
+  Future<void> _pickForgeKeyfileOpen() => _pickKeyfileInto(_forgeKeyfilePathController);
 
   Future<void> _pickLoadKeystoreFile() async {
     final picked = await FileDialogHelper.pickKeystoreOpen(
@@ -156,16 +161,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     }
   }
 
-  Future<void> _pickLoadKeyfile() async {
-    final picked = await FileDialogHelper.pickKeyfileOpen(
-      currentPath: _loadKeyfilePathController.text,
-    );
-    if (picked != null && mounted) {
-      setState(() {
-        _loadKeyfilePathController.text = picked;
-      });
-    }
-  }
+  Future<void> _pickLoadKeyfile() => _pickKeyfileInto(_loadKeyfilePathController);
 
   Future<void> _handleGenerateKeyfile() async {
     final l10n = widget.localeState;
@@ -175,15 +171,8 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     );
     if (picked == null || picked.trim().isEmpty) return;
 
-    final rand = Random.secure();
-    final bytes = List<int>.generate(32, (_) => rand.nextInt(256));
-
     try {
-      final file = File(picked);
-      if (file.parent.path.isNotEmpty && !file.parent.existsSync()) {
-        file.parent.createSync(recursive: true);
-      }
-      file.writeAsBytesSync(bytes);
+      await generateKeyfile(outputPath: picked);
       if (!mounted) return;
       setState(() {
         _forgeKeyfilePathController.text = picked;
@@ -209,26 +198,25 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
       return;
     }
 
-    // Protection Scheme Validation & Password Construction
-    List<int> effectivePassword;
+    // Protection Scheme Validation
+    String? keyfilePath;
     if (_activeScheme == ProtectionScheme.strongPassphrase) {
       if (pw.length < 12) {
         _showToast(l10n.passwordTooShortSchemeA);
         return;
       }
-      effectivePassword = utf8.encode(pw);
     } else {
       if (pw.length < 6) {
         _showToast(l10n.passwordTooShortSchemeB);
         return;
       }
       final kfPath = _forgeKeyfilePathController.text.trim();
-      if (kfPath.isEmpty || !File(kfPath).existsSync()) {
-        _showToast(l10n.keyfileNotFound);
+      final kfStatus = FileDialogHelper.validateKeyfile(kfPath);
+      if (kfStatus != KeyfileValidationResult.valid) {
+        _showToast(l10n.keyfileErrorMessage(kfStatus));
         return;
       }
-      final kfBytes = File(kfPath).readAsBytesSync();
-      effectivePassword = [...utf8.encode(pw), ...kfBytes];
+      keyfilePath = kfPath;
     }
 
     // Keystore path resolution:
@@ -257,7 +245,8 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     setState(() => _isForging = true);
     try {
       final info = await generateAndSaveIdentity(
-        password: effectivePassword,
+        password: utf8.encode(pw),
+        keyfilePath: keyfilePath,
         outputPath: path,
       );
 
@@ -296,17 +285,15 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
       return;
     }
 
-    List<int> effectivePassword;
+    String? keyfilePath;
     if (_loadUseKeyfile) {
       final kfPath = _loadKeyfilePathController.text.trim();
-      if (kfPath.isEmpty || !File(kfPath).existsSync()) {
-        _showToast(l10n.keyfileNotFound);
+      final kfStatus = FileDialogHelper.validateKeyfile(kfPath);
+      if (kfStatus != KeyfileValidationResult.valid) {
+        _showToast(l10n.keyfileErrorMessage(kfStatus));
         return;
       }
-      final kfBytes = File(kfPath).readAsBytesSync();
-      effectivePassword = [...utf8.encode(pw), ...kfBytes];
-    } else {
-      effectivePassword = utf8.encode(pw);
+      keyfilePath = kfPath;
     }
 
     _loadPasswordController.clear();
@@ -315,17 +302,21 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     try {
       final info = await loadPublicKeyFromKeystore(
         keystorePath: path,
-        password: effectivePassword,
+        password: utf8.encode(pw),
+        keyfilePath: keyfilePath,
       );
 
       widget.identityState.setIdentity(info, path);
       if (!mounted) return;
       _showToast('${l10n.identityUnlockedToast} ${widget.identityState.abbreviatedFingerprint}');
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      _showToast(l10n.isZh
-          ? '解锁失败：口令不正确或密钥库文件损坏'
-          : 'Unlock failed: incorrect password or invalid keystore');
+      final isKeyfileErr = e.toString().contains('Invalid keyfile');
+      _showToast(isKeyfileErr
+          ? l10n.keyfileInvalidFormat
+          : (l10n.isZh
+              ? '解锁失败：口令不正确或密钥库文件损坏'
+              : 'Unlock failed: incorrect password or invalid keystore'));
     } finally {
       if (mounted) setState(() => _isLoadingKeystore = false);
     }

@@ -7,6 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `unlock_keystore_from_file`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`
 
 /// Resets and initializes the global entropy session with default 512-bit target.
@@ -43,27 +44,37 @@ String computePublicKeyFingerprint({required List<int> publicKeyBytes}) =>
       publicKeyBytes: publicKeyBytes,
     );
 
+/// Generates a dedicated 32-byte cryptographically random `.key` Keyfile
+/// directly in Rust using `OsRng`, keeping raw keyfile bytes off the Dart heap.
+Future<void> generateKeyfile({required String outputPath}) =>
+    RustLib.instance.api.crateApiPqcApiGenerateKeyfile(outputPath: outputPath);
+
 /// Finalizes the accumulated physical entropy, deterministically derives a hybrid keypair,
 /// seals the private seed into an Argon2id + XChaCha20Poly1305 keystore envelope,
 /// writes it to `output_path`, and resets the entropy pool.
 ///
-/// The password buffer is immediately zeroized in Rust memory.
+/// When `keyfile_path` is provided, binds the password with the strictly validated 32-byte `.key`
+/// file inside Rust via domain-separated SHA3-256 and zeroizes all secret buffers immediately.
 Future<PublicKeyInfo> generateAndSaveIdentity({
   required List<int> password,
+  String? keyfilePath,
   required String outputPath,
 }) => RustLib.instance.api.crateApiPqcApiGenerateAndSaveIdentity(
   password: password,
+  keyfilePath: keyfilePath,
   outputPath: outputPath,
 );
 
-/// Unlocks an existing keystore file with the given password to extract public key and fingerprint.
-/// The password buffer is immediately zeroized in Rust memory.
+/// Unlocks an existing keystore file with the given password and optional `.key` keyfile
+/// to extract public key and fingerprint. Secret buffers are immediately zeroized in Rust.
 Future<PublicKeyInfo> loadPublicKeyFromKeystore({
   required String keystorePath,
   required List<int> password,
+  String? keyfilePath,
 }) => RustLib.instance.api.crateApiPqcApiLoadPublicKeyFromKeystore(
   keystorePath: keystorePath,
   password: password,
+  keyfilePath: keyfilePath,
 );
 
 /// Encrypts raw bytes using recipient's hybrid public key.
@@ -75,15 +86,17 @@ Future<Uint8List> encryptBytes({
   plaintext: plaintext,
 );
 
-/// Decrypts raw ciphertext bytes using a password-protected keystore file.
-/// The password buffer is immediately zeroized in Rust memory.
+/// Decrypts raw ciphertext bytes using a password-protected keystore file and optional `.key` keyfile.
+/// Secret buffers are immediately zeroized in Rust memory.
 Future<Uint8List> decryptBytes({
   required String keystorePath,
   required List<int> password,
+  String? keyfilePath,
   required List<int> ciphertext,
 }) => RustLib.instance.api.crateApiPqcApiDecryptBytes(
   keystorePath: keystorePath,
   password: password,
+  keyfilePath: keyfilePath,
   ciphertext: ciphertext,
 );
 
@@ -99,17 +112,19 @@ Future<void> encryptFile({
   outputPath: outputPath,
 );
 
-/// Decrypts an encrypted file at `input_path` to `output_path` using a password-protected keystore file.
-/// Verifies each chunk's authenticity and sequence before writing to disk.
-/// The password buffer is immediately zeroized in Rust memory.
+/// Decrypts an encrypted file at `input_path` to `output_path` using a password-protected keystore file
+/// and optional `.key` keyfile. Verifies each chunk's authenticity and sequence before writing to disk.
+/// Secret buffers are immediately zeroized in Rust memory.
 Future<void> decryptFile({
   required String keystorePath,
   required List<int> password,
+  String? keyfilePath,
   required String inputPath,
   required String outputPath,
 }) => RustLib.instance.api.crateApiPqcApiDecryptFile(
   keystorePath: keystorePath,
   password: password,
+  keyfilePath: keyfilePath,
   inputPath: inputPath,
   outputPath: outputPath,
 );

@@ -110,14 +110,20 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     }
   }
 
-  Future<void> _pickMsgDecryptKeyfile() async {
+  Future<void> _pickKeyfileInto(TextEditingController controller) async {
     final picked = await FileDialogHelper.pickKeyfileOpen(
-      currentPath: _msgKeyfilePathController.text,
+      currentPath: controller.text,
     );
-    if (picked != null && mounted) {
-      setState(() => _msgKeyfilePathController.text = picked);
+    if (picked == null || !mounted) return;
+    final status = FileDialogHelper.validateKeyfile(picked);
+    if (status != KeyfileValidationResult.valid) {
+      _showToast(widget.localeState.keyfileErrorMessage(status));
+      return;
     }
+    setState(() => controller.text = picked);
   }
+
+  Future<void> _pickMsgDecryptKeyfile() => _pickKeyfileInto(_msgKeyfilePathController);
 
   Future<void> _pickFileEncryptInput() async {
     final picked = await FileDialogHelper.pickAnyInputFile(
@@ -191,14 +197,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     }
   }
 
-  Future<void> _pickFileDecryptKeyfile() async {
-    final picked = await FileDialogHelper.pickKeyfileOpen(
-      currentPath: _fileKeyfilePathController.text,
-    );
-    if (picked != null && mounted) {
-      setState(() => _fileKeyfilePathController.text = picked);
-    }
-  }
+  Future<void> _pickFileDecryptKeyfile() => _pickKeyfileInto(_fileKeyfilePathController);
 
   @override
   void didUpdateWidget(covariant StealthVaultScreen oldWidget) {
@@ -302,23 +301,26 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       return;
     }
 
+    String? keyfilePath;
+    if (_msgUseKeyfile) {
+      final kfPath = _msgKeyfilePathController.text.trim();
+      final kfStatus = FileDialogHelper.validateKeyfile(kfPath);
+      if (kfStatus != KeyfileValidationResult.valid) {
+        _showToast(widget.localeState.keyfileErrorMessage(kfStatus));
+        return;
+      }
+      keyfilePath = kfPath;
+    }
+
     setState(() => _isDecryptingText = true);
     final sw = Stopwatch()..start();
     try {
-      List<int> effectivePw = utf8.encode(password);
-      if (_msgUseKeyfile) {
-        final kfPath = _msgKeyfilePathController.text.trim();
-        if (kfPath.isEmpty || !File(kfPath).existsSync()) {
-          _showToast(widget.localeState.keyfileNotFound);
-          return;
-        }
-        effectivePw = [...effectivePw, ...File(kfPath).readAsBytesSync()];
-      }
       _msgDecryptPasswordController.clear();
 
       final decryptedBytes = await decryptBytes(
         keystorePath: keystorePath,
-        password: effectivePw,
+        password: utf8.encode(password),
+        keyfilePath: keyfilePath,
         ciphertext: ctBytes,
       );
       sw.stop();
@@ -333,10 +335,13 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
           : 'Decrypted & Poly1305 tag verified in ${sw.elapsedMilliseconds} ms');
     } catch (e) {
       final msg = e.toString();
+      final isKeyfileErr = msg.contains('Invalid keyfile');
       final isUnlockErr = msg.contains('unlock keystore') || msg.contains('InvalidPassword');
-      _showToast(widget.localeState.isZh
-          ? (isUnlockErr ? '密钥库解锁失败：口令不正确或文件损坏' : '解密失败：密文损坏或格式无效')
-          : (isUnlockErr ? 'Failed to unlock keystore: incorrect password' : 'Decryption failed: corrupted or invalid ciphertext'));
+      _showToast(isKeyfileErr
+          ? widget.localeState.keyfileInvalidFormat
+          : widget.localeState.isZh
+              ? (isUnlockErr ? '密钥库解锁失败：口令不正确或文件损坏' : '解密失败：密文损坏或格式无效')
+              : (isUnlockErr ? 'Failed to unlock keystore: incorrect password' : 'Decryption failed: corrupted or invalid ciphertext'));
     } finally {
       if (mounted) setState(() => _isDecryptingText = false);
     }
@@ -455,23 +460,26 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       }
     }
 
+    String? keyfilePath;
+    if (_fileUseKeyfile) {
+      final kfPath = _fileKeyfilePathController.text.trim();
+      final kfStatus = FileDialogHelper.validateKeyfile(kfPath);
+      if (kfStatus != KeyfileValidationResult.valid) {
+        _showToast(widget.localeState.keyfileErrorMessage(kfStatus));
+        return;
+      }
+      keyfilePath = kfPath;
+    }
+
     setState(() => _isDecryptingFile = true);
     final sw = Stopwatch()..start();
     try {
-      List<int> effectivePw = utf8.encode(password);
-      if (_fileUseKeyfile) {
-        final kfPath = _fileKeyfilePathController.text.trim();
-        if (kfPath.isEmpty || !File(kfPath).existsSync()) {
-          _showToast(widget.localeState.keyfileNotFound);
-          return;
-        }
-        effectivePw = [...effectivePw, ...File(kfPath).readAsBytesSync()];
-      }
       _filePasswordController.clear();
 
       await decryptFile(
         keystorePath: keystorePath,
-        password: effectivePw,
+        password: utf8.encode(password),
+        keyfilePath: keyfilePath,
         inputPath: inPath,
         outputPath: targetOutPath,
       );
@@ -487,10 +495,13 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       });
     } catch (e) {
       final msg = e.toString();
+      final isKeyfileErr = msg.contains('Invalid keyfile');
       final isUnlockErr = msg.contains('unlock keystore') || msg.contains('InvalidPassword');
-      setState(() => _fileDecryptStatus = widget.localeState.isZh
-          ? (isUnlockErr ? '❌ 密钥库解锁失败：口令不正确或文件损坏' : '❌ 文件解密失败：密文损坏或格式无效')
-          : (isUnlockErr ? '❌ Failed to unlock keystore: incorrect password' : '❌ File decryption failed: corrupted or invalid ciphertext'));
+      setState(() => _fileDecryptStatus = isKeyfileErr
+          ? '❌ ${widget.localeState.keyfileInvalidFormat}'
+          : widget.localeState.isZh
+              ? (isUnlockErr ? '❌ 密钥库解锁失败：口令不正确或文件损坏' : '❌ 文件解密失败：密文损坏或格式无效')
+              : (isUnlockErr ? '❌ Failed to unlock keystore: incorrect password' : '❌ File decryption failed: corrupted or invalid ciphertext'));
     } finally {
       if (mounted) setState(() => _isDecryptingFile = false);
     }

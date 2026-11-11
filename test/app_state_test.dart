@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pqc_kybe/services/app_preferences.dart';
+import 'package:pqc_kybe/services/file_dialog_helper.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
 
@@ -122,6 +123,43 @@ void main() {
         expect(l10n.keystoreOutputFile, isNotEmpty);
         expect(l10n.keystoreSelectFile, isNotEmpty);
         expect(l10n.keystoreOutputFile, isNot(equals(l10n.keystoreSelectFile)));
+      }
+    });
+  });
+
+  group('Strict 32-byte .key Keyfile validation', () {
+    test('accepts 32-byte .key files and rejects non-.key or wrong-sized files', () {
+      expect(FileDialogHelper.validateKeyfile(''), KeyfileValidationResult.emptyOrMissing);
+      expect(
+        FileDialogHelper.validateKeyfile('${tempDir.path}${Platform.pathSeparator}missing.key'),
+        KeyfileValidationResult.emptyOrMissing,
+      );
+
+      final disguised = File('${tempDir.path}${Platform.pathSeparator}photo.png');
+      disguised.writeAsBytesSync(List<int>.filled(32, 0xAA));
+      expect(FileDialogHelper.validateKeyfile(disguised.path), KeyfileValidationResult.invalidExtension);
+
+      for (final len in [0, 31, 33]) {
+        final badKey = File('${tempDir.path}${Platform.pathSeparator}bad_$len.key');
+        badKey.writeAsBytesSync(List<int>.filled(len, 0xBB));
+        expect(FileDialogHelper.validateKeyfile(badKey.path), KeyfileValidationResult.invalidSize);
+      }
+
+      final validKey = File('${tempDir.path}${Platform.pathSeparator}valid.key');
+      validKey.writeAsBytesSync(List<int>.filled(32, 0xCC));
+      expect(FileDialogHelper.validateKeyfile(validKey.path), KeyfileValidationResult.valid);
+
+      final upperKey = File('${tempDir.path}${Platform.pathSeparator}VALID.KEY');
+      upperKey.writeAsBytesSync(List<int>.filled(32, 0xDD));
+      expect(FileDialogHelper.validateKeyfile(upperKey.path), KeyfileValidationResult.valid);
+    });
+
+    test('maps validation failures to clear localized messages', () {
+      for (final lang in [AppLanguage.en, AppLanguage.zh]) {
+        final l10n = LocaleState(initialLanguage: lang, persistChanges: false);
+        expect(l10n.keyfileErrorMessage(KeyfileValidationResult.emptyOrMissing), l10n.keyfileNotFound);
+        expect(l10n.keyfileErrorMessage(KeyfileValidationResult.invalidExtension), l10n.keyfileInvalidFormat);
+        expect(l10n.keyfileErrorMessage(KeyfileValidationResult.invalidSize), l10n.keyfileInvalidFormat);
       }
     });
   });
