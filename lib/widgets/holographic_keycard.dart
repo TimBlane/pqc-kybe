@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pqc_kybe/services/file_dialog_helper.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/theme/m3_theme.dart';
@@ -333,10 +334,8 @@ class HolographicKeycard extends StatelessWidget {
     );
   }
 
-  void _showBackupDialog(BuildContext context) {
+  Future<void> _showBackupDialog(BuildContext context) async {
     final l10n = localeState;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final srcPath = identityState.keystorePath;
 
     if (srcPath == null || !File(srcPath).existsSync()) {
@@ -349,78 +348,35 @@ class HolographicKeycard extends StatelessWidget {
     final now = DateTime.now();
     String pad2(int n) => n.toString().padLeft(2, '0');
     final stamp = '${now.year}${pad2(now.month)}${pad2(now.day)}_${pad2(now.hour)}${pad2(now.minute)}';
-    final baseName = srcPath.endsWith('.kybe')
-        ? srcPath.substring(0, srcPath.length - 5)
-        : srcPath;
-    final defaultBackup = '${baseName}_backup_$stamp.kybe';
+    final fileName = srcPath.split(RegExp(r'[/\\]')).last;
+    final baseName = fileName.endsWith('.kybe')
+        ? fileName.substring(0, fileName.length - 5)
+        : fileName;
+    final suggestedName = '${baseName}_backup_$stamp.kybe';
 
-    final controller = TextEditingController(text: defaultBackup);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colorScheme.surfaceContainerHigh,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: Row(
-          children: [
-            Icon(Icons.archive_outlined, color: colorScheme.primary),
-            const SizedBox(width: 10),
-            Text(
-              l10n.backupDialogTitle,
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${l10n.savedKeystore} $srcPath',
-              style: M3Theme.mono(context, fontSize: 11, color: colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: controller,
-              decoration: InputDecoration(
-                labelText: l10n.backupTargetLocation,
-                prefixIcon: const Icon(Icons.drive_file_move_outlined, size: 18),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton.icon(
-            onPressed: () {
-              final target = controller.text.trim();
-              if (target.isEmpty) return;
-              try {
-                final targetFile = File(target);
-                if (targetFile.parent.path.isNotEmpty && !targetFile.parent.existsSync()) {
-                  targetFile.parent.createSync(recursive: true);
-                }
-                File(srcPath).copySync(target);
-                identityState.addKnownKeystore(target);
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('${l10n.backupSuccessToast} $target')),
-                );
-              } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Backup failed: $e')),
-                );
-              }
-            },
-            icon: const Icon(Icons.save_as_rounded, size: 16),
-            label: Text(l10n.createBackup),
-          ),
-        ],
-      ),
+    final target = await FileDialogHelper.pickKeystoreSave(
+      currentPath: srcPath,
+      suggestedName: suggestedName,
     );
+    if (target == null || target.trim().isEmpty) return;
+
+    try {
+      final targetFile = File(target);
+      if (targetFile.parent.path.isNotEmpty && !targetFile.parent.existsSync()) {
+        targetFile.parent.createSync(recursive: true);
+      }
+      File(srcPath).copySync(target);
+      identityState.addKnownKeystore(target);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${l10n.backupSuccessToast} $target')),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Backup failed: $e')),
+      );
+    }
   }
 }
 

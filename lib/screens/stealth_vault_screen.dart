@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pqc_kybe/services/file_dialog_helper.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
@@ -49,13 +50,17 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
   bool _isDecryptingText = false;
 
   // Mode B: File State
-  final _fileInputController = TextEditingController(text: 'test_document.txt');
-  final _fileOutputController = TextEditingController(text: 'test_document.txt.dat');
-  final _fileDecryptInputController = TextEditingController(text: 'test_document.txt.dat');
-  final _fileDecryptOutputController = TextEditingController(text: 'test_document_restored.txt');
+  final _fileInputController = TextEditingController();
+  final _fileOutputController = TextEditingController();
+  final _fileDecryptInputController = TextEditingController();
+  final _fileDecryptOutputController = TextEditingController();
   final _fileKeystoreController = TextEditingController();
   final _filePasswordController = TextEditingController();
   final _fileKeyfilePathController = TextEditingController();
+  bool _hasCustomEncryptOutput = false;
+  bool _hasCustomDecryptOutput = false;
+  String? _lastSyncedPkHex;
+  String? _lastSyncedKeystorePath;
   bool _fileUseKeyfile = false;
   Uint8List? _fileSampleHeaderBytes;
   String? _fileEncryptStatus;
@@ -72,9 +77,126 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
   void _syncWithIdentity() {
     if (widget.identityState.hasIdentity) {
       final pkHex = IdentityState.bytesToHex(widget.identityState.publicKeyBytes!);
-      _msgRecipientPkController.text = pkHex;
-      _msgDecryptKeystoreController.text = widget.identityState.keystorePath ?? '';
-      _fileKeystoreController.text = widget.identityState.keystorePath ?? '';
+      final ksPath = widget.identityState.keystorePath ?? '';
+      if (_msgRecipientPkController.text.isEmpty || _msgRecipientPkController.text == _lastSyncedPkHex) {
+        _msgRecipientPkController.text = pkHex;
+      }
+      if (_msgDecryptKeystoreController.text.isEmpty ||
+          _msgDecryptKeystoreController.text == _lastSyncedKeystorePath) {
+        _msgDecryptKeystoreController.text = ksPath;
+      }
+      if (_fileKeystoreController.text.isEmpty ||
+          _fileKeystoreController.text == _lastSyncedKeystorePath) {
+        _fileKeystoreController.text = ksPath;
+      }
+      _lastSyncedPkHex = pkHex;
+      _lastSyncedKeystorePath = ksPath;
+    }
+  }
+
+  static String _suggestRestoredPath(String encryptedPath) {
+    if (encryptedPath.endsWith('.dat') && encryptedPath.length > 4) {
+      return encryptedPath.substring(0, encryptedPath.length - 4);
+    }
+    return '$encryptedPath.restored';
+  }
+
+  Future<void> _pickMsgDecryptKeystore() async {
+    final picked = await FileDialogHelper.pickKeystoreOpen(
+      currentPath: _msgDecryptKeystoreController.text,
+    );
+    if (picked != null && mounted) {
+      setState(() => _msgDecryptKeystoreController.text = picked);
+    }
+  }
+
+  Future<void> _pickMsgDecryptKeyfile() async {
+    final picked = await FileDialogHelper.pickKeyfileOpen(
+      currentPath: _msgKeyfilePathController.text,
+    );
+    if (picked != null && mounted) {
+      setState(() => _msgKeyfilePathController.text = picked);
+    }
+  }
+
+  Future<void> _pickFileEncryptInput() async {
+    final picked = await FileDialogHelper.pickAnyInputFile(
+      currentPath: _fileInputController.text,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _fileInputController.text = picked;
+        if (!_hasCustomEncryptOutput || _fileOutputController.text.trim().isEmpty) {
+          _fileOutputController.text = '$picked.dat';
+        }
+      });
+    }
+  }
+
+  Future<void> _pickFileEncryptOutput() async {
+    final inPath = _fileInputController.text.trim();
+    final suggested = inPath.isNotEmpty
+        ? '${inPath.split(RegExp(r'[/\\]')).last}.dat'
+        : 'encrypted_vault.dat';
+    final picked = await FileDialogHelper.pickStealthContainerSave(
+      currentPath: _fileOutputController.text.isNotEmpty ? _fileOutputController.text : inPath,
+      suggestedName: suggested,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _fileOutputController.text = picked;
+        _hasCustomEncryptOutput = true;
+      });
+    }
+  }
+
+  Future<void> _pickFileDecryptInput() async {
+    final picked = await FileDialogHelper.pickStealthContainerOpen(
+      currentPath: _fileDecryptInputController.text,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _fileDecryptInputController.text = picked;
+        if (!_hasCustomDecryptOutput || _fileDecryptOutputController.text.trim().isEmpty) {
+          _fileDecryptOutputController.text = _suggestRestoredPath(picked);
+        }
+      });
+    }
+  }
+
+  Future<void> _pickFileDecryptOutput() async {
+    final inPath = _fileDecryptInputController.text.trim();
+    final suggestedPath = inPath.isNotEmpty ? _suggestRestoredPath(inPath) : 'restored_output';
+    final suggestedName = suggestedPath.split(RegExp(r'[/\\]')).last;
+    final picked = await FileDialogHelper.pickRestoredOutputSave(
+      currentPath: _fileDecryptOutputController.text.isNotEmpty
+          ? _fileDecryptOutputController.text
+          : inPath,
+      suggestedName: suggestedName,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _fileDecryptOutputController.text = picked;
+        _hasCustomDecryptOutput = true;
+      });
+    }
+  }
+
+  Future<void> _pickFileDecryptKeystore() async {
+    final picked = await FileDialogHelper.pickKeystoreOpen(
+      currentPath: _fileKeystoreController.text,
+    );
+    if (picked != null && mounted) {
+      setState(() => _fileKeystoreController.text = picked);
+    }
+  }
+
+  Future<void> _pickFileDecryptKeyfile() async {
+    final picked = await FileDialogHelper.pickKeyfileOpen(
+      currentPath: _fileKeyfilePathController.text,
+    );
+    if (picked != null && mounted) {
+      setState(() => _fileKeyfilePathController.text = picked);
     }
   }
 
@@ -161,6 +283,10 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       _showToast(widget.localeState.isZh ? '请填写密文、密钥库路径与口令' : 'Please fill all fields');
       return;
     }
+    if (!File(keystorePath).existsSync()) {
+      _showToast(widget.localeState.keystoreNotFound);
+      return;
+    }
 
     Uint8List? ctBytes;
     try {
@@ -235,9 +361,25 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       return;
     }
 
-    final inFile = File(inPath);
-    if (!inFile.existsSync()) {
-      inFile.writeAsStringSync('Post-quantum confidential payload encrypted by PQC-Kybe.');
+    if (inPath.isEmpty || !File(inPath).existsSync()) {
+      _showToast(widget.localeState.sourceFileNotFound);
+      return;
+    }
+
+    var targetOutPath = outPath;
+    if (targetOutPath.isEmpty) {
+      final picked = await FileDialogHelper.pickStealthContainerSave(
+        currentPath: inPath,
+        suggestedName: '${inPath.split(RegExp(r'[/\\]')).last}.dat',
+      );
+      if (picked == null || picked.trim().isEmpty) return;
+      targetOutPath = picked.trim();
+      if (mounted) {
+        setState(() {
+          _fileOutputController.text = targetOutPath;
+          _hasCustomEncryptOutput = true;
+        });
+      }
     }
 
     setState(() => _isEncryptingFile = true);
@@ -246,11 +388,11 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       await encryptFile(
         recipientPublicKeyBytes: pkBytes,
         inputPath: inPath,
-        outputPath: outPath,
+        outputPath: targetOutPath,
       );
       sw.stop();
 
-      final outFile = File(outPath);
+      final outFile = File(targetOutPath);
       final size = outFile.existsSync() ? outFile.lengthSync() : 0;
 
       Uint8List? header;
@@ -263,9 +405,12 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       setState(() {
         _fileSampleHeaderBytes = header;
         _fileEncryptStatus = widget.localeState.isZh
-            ? '✅ 加密成功，耗时 ${sw.elapsedMilliseconds} ms ($size 字节)\n文件头: 32B Salt + 1600B 盲化密文\nAEAD: 64KB 分块，严格绑定 [chunk_idx || is_final] AAD'
-            : '✅ Encrypted in ${sw.elapsedMilliseconds} ms ($size bytes)\nHeader: 32B Salt + 1600B Blinded HybridCiphertext\nAEAD: 64KB Chunks with AAD [chunk_idx || is_final]';
-        _fileDecryptInputController.text = outPath;
+            ? '✅ 加密成功，耗时 ${sw.elapsedMilliseconds} ms ($size 字节)\n文件头: 随机盐盲化封装，无特征魔数\nAEAD: 流式分块完整性认证保护'
+            : '✅ Encrypted in ${sw.elapsedMilliseconds} ms ($size bytes)\nHeader: Random salt blinded, zero magic bytes\nAEAD: Authenticated stream chunk protection';
+        _fileDecryptInputController.text = targetOutPath;
+        if (!_hasCustomDecryptOutput || _fileDecryptOutputController.text.trim().isEmpty) {
+          _fileDecryptOutputController.text = _suggestRestoredPath(targetOutPath);
+        }
       });
     } catch (e) {
       setState(() => _fileEncryptStatus = '❌ File encryption failed: $e');
@@ -280,9 +425,34 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     final keystorePath = _fileKeystoreController.text.trim();
     final password = _filePasswordController.text;
 
-    if (!File(inPath).existsSync() || keystorePath.isEmpty || password.isEmpty) {
-      _showToast(widget.localeState.isZh ? '请检查文件路径与口令' : 'Please check input file and password');
+    if (inPath.isEmpty || !File(inPath).existsSync()) {
+      _showToast(widget.localeState.encryptedFileNotFound);
       return;
+    }
+    if (keystorePath.isEmpty || !File(keystorePath).existsSync()) {
+      _showToast(widget.localeState.keystoreNotFound);
+      return;
+    }
+    if (password.isEmpty) {
+      _showToast(widget.localeState.passwordEmpty);
+      return;
+    }
+
+    var targetOutPath = outPath;
+    if (targetOutPath.isEmpty) {
+      final suggested = _suggestRestoredPath(inPath).split(RegExp(r'[/\\]')).last;
+      final picked = await FileDialogHelper.pickRestoredOutputSave(
+        currentPath: inPath,
+        suggestedName: suggested,
+      );
+      if (picked == null || picked.trim().isEmpty) return;
+      targetOutPath = picked.trim();
+      if (mounted) {
+        setState(() {
+          _fileDecryptOutputController.text = targetOutPath;
+          _hasCustomDecryptOutput = true;
+        });
+      }
     }
 
     setState(() => _isDecryptingFile = true);
@@ -303,11 +473,11 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
         keystorePath: keystorePath,
         password: effectivePw,
         inputPath: inPath,
-        outputPath: outPath,
+        outputPath: targetOutPath,
       );
       sw.stop();
 
-      final outFile = File(outPath);
+      final outFile = File(targetOutPath);
       final size = outFile.existsSync() ? outFile.lengthSync() : 0;
 
       setState(() {
@@ -622,8 +792,14 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                       child: TextField(
                         controller: _msgDecryptKeystoreController,
                         decoration: InputDecoration(
-                          labelText: l10n.keystoreOutputFile,
-                          prefixIcon: const Icon(Icons.file_present_outlined, size: 18),
+                          labelText: l10n.keystoreSelectFile,
+                          hintText: l10n.loadPathHint,
+                          prefixIcon: const Icon(Icons.key_outlined, size: 18),
+                          suffixIcon: IconButton(
+                            tooltip: l10n.browseFile,
+                            icon: const Icon(Icons.file_open_outlined, size: 18),
+                            onPressed: _pickMsgDecryptKeystore,
+                          ),
                         ),
                       ),
                     ),
@@ -684,7 +860,13 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                     controller: _msgKeyfilePathController,
                     decoration: InputDecoration(
                       labelText: l10n.keyfilePathLabel,
+                      hintText: l10n.keyfilePathHint,
                       prefixIcon: const Icon(Icons.vpn_key_rounded, size: 18),
+                      suffixIcon: IconButton(
+                        tooltip: l10n.browseFile,
+                        icon: const Icon(Icons.file_open_outlined, size: 18),
+                        onPressed: _pickMsgDecryptKeyfile,
+                      ),
                     ),
                   ),
                 ],
@@ -789,20 +971,34 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                   controller: _fileInputController,
                   decoration: InputDecoration(
                     labelText: l10n.sourceFilePath,
+                    hintText: l10n.sourceFileHint,
                     prefixIcon: const Icon(Icons.upload_file_rounded, size: 18),
+                    suffixIcon: IconButton(
+                      tooltip: l10n.browseFile,
+                      icon: const Icon(Icons.file_open_outlined, size: 18),
+                      onPressed: _pickFileEncryptInput,
+                    ),
                   ),
                   onChanged: (val) {
-                    if (val.isNotEmpty) {
-                      _fileOutputController.text = '$val.dat';
+                    final trimmed = val.trim();
+                    if (trimmed.isNotEmpty && !_hasCustomEncryptOutput) {
+                      _fileOutputController.text = '$trimmed.dat';
                     }
                   },
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _fileOutputController,
+                  onChanged: (val) => _hasCustomEncryptOutput = val.trim().isNotEmpty,
                   decoration: InputDecoration(
                     labelText: l10n.targetStealthFile,
+                    hintText: l10n.targetStealthHint,
                     prefixIcon: const Icon(Icons.file_download_outlined, size: 18),
+                    suffixIcon: IconButton(
+                      tooltip: l10n.chooseSaveLocation,
+                      icon: const Icon(Icons.save_as_outlined, size: 18),
+                      onPressed: _pickFileEncryptOutput,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -869,17 +1065,36 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                 const SizedBox(height: 14),
                 TextField(
                   controller: _fileDecryptInputController,
+                  onChanged: (val) {
+                    final trimmed = val.trim();
+                    if (trimmed.isNotEmpty && !_hasCustomDecryptOutput) {
+                      _fileDecryptOutputController.text = _suggestRestoredPath(trimmed);
+                    }
+                  },
                   decoration: InputDecoration(
                     labelText: l10n.encryptedContainerFile,
+                    hintText: l10n.encryptedContainerHint,
                     prefixIcon: const Icon(Icons.file_present_rounded, size: 18),
+                    suffixIcon: IconButton(
+                      tooltip: l10n.browseFile,
+                      icon: const Icon(Icons.file_open_outlined, size: 18),
+                      onPressed: _pickFileDecryptInput,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _fileDecryptOutputController,
+                  onChanged: (val) => _hasCustomDecryptOutput = val.trim().isNotEmpty,
                   decoration: InputDecoration(
                     labelText: l10n.restoredOutputFile,
+                    hintText: l10n.restoredOutputHint,
                     prefixIcon: const Icon(Icons.output_rounded, size: 18),
+                    suffixIcon: IconButton(
+                      tooltip: l10n.chooseSaveLocation,
+                      icon: const Icon(Icons.save_as_outlined, size: 18),
+                      onPressed: _pickFileDecryptOutput,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -890,8 +1105,14 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                       child: TextField(
                         controller: _fileKeystoreController,
                         decoration: InputDecoration(
-                          labelText: l10n.keystoreOutputFile,
+                          labelText: l10n.keystoreSelectFile,
+                          hintText: l10n.loadPathHint,
                           prefixIcon: const Icon(Icons.key_rounded, size: 18),
+                          suffixIcon: IconButton(
+                            tooltip: l10n.browseFile,
+                            icon: const Icon(Icons.file_open_outlined, size: 18),
+                            onPressed: _pickFileDecryptKeystore,
+                          ),
                         ),
                       ),
                     ),
@@ -952,7 +1173,13 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                     controller: _fileKeyfilePathController,
                     decoration: InputDecoration(
                       labelText: l10n.keyfilePathLabel,
+                      hintText: l10n.keyfilePathHint,
                       prefixIcon: const Icon(Icons.vpn_key_rounded, size: 18),
+                      suffixIcon: IconButton(
+                        tooltip: l10n.browseFile,
+                        icon: const Icon(Icons.file_open_outlined, size: 18),
+                        onPressed: _pickFileDecryptKeyfile,
+                      ),
                     ),
                   ),
                 ],
@@ -1019,7 +1246,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
             _buildSpecRow(context, 'KEM', 'ML-KEM-1024 + X25519 (Hybrid)'),
             _buildSpecRow(context, 'KDF', 'HKDF-SHA3-256 (32B Session Key)'),
             _buildSpecRow(context, 'AEAD', 'XChaCha20Poly1305 (24B Nonce)'),
-            _buildSpecRow(context, 'CHUNK', '64 KB Authenticated Chunks'),
+            _buildSpecRow(context, 'STREAM', 'Authenticated Stream Chunks'),
             _buildSpecRow(context, 'AAD', '[chunk_idx: u64 LE || is_final: u8]'),
             _buildSpecRow(context, 'HEADER', '32B Blinded Salt (Zero Magic Bytes)'),
             _buildSpecRow(context, 'KEYSTORE', 'Argon2id (m=64MB, t=3, p=4)'),

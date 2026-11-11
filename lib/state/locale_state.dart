@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pqc_kybe/services/app_preferences.dart';
 
 enum AppLanguage {
   en,
@@ -6,7 +7,17 @@ enum AppLanguage {
 }
 
 class LocaleState extends ChangeNotifier {
-  AppLanguage _language = AppLanguage.zh; // Default to Chinese as user requested, easily toggled
+  late AppLanguage _language;
+  final bool persistChanges;
+
+  LocaleState({AppLanguage? initialLanguage, this.persistChanges = true}) {
+    if (initialLanguage != null) {
+      _language = initialLanguage;
+    } else {
+      final code = AppPreferences.instance.getOrInitLanguage();
+      _language = code == 'zh' ? AppLanguage.zh : AppLanguage.en;
+    }
+  }
 
   AppLanguage get language => _language;
   bool get isZh => _language == AppLanguage.zh;
@@ -14,12 +25,18 @@ class LocaleState extends ChangeNotifier {
 
   void toggleLanguage() {
     _language = _language == AppLanguage.zh ? AppLanguage.en : AppLanguage.zh;
+    if (persistChanges) {
+      AppPreferences.instance.saveLanguage(_language == AppLanguage.zh ? 'zh' : 'en');
+    }
     notifyListeners();
   }
 
   void setLanguage(AppLanguage lang) {
     if (_language != lang) {
       _language = lang;
+      if (persistChanges) {
+        AppPreferences.instance.saveLanguage(_language == AppLanguage.zh ? 'zh' : 'en');
+      }
       notifyListeners();
     }
   }
@@ -105,8 +122,23 @@ class LocaleState extends ChangeNotifier {
       ? '物理熵已达到 512 比特。安全种子将在 RAM 中由 mlock 锁定保护，强制混入 64 字节系统 OsRng，并使用 Argon2id + XChaCha20Poly1305 封印加密持久化。'
       : 'Physical entropy reached 512 bits. The seed will be locked in RAM with mlock, mixed with 64 bytes of OsRng, and sealed into an Argon2id + XChaCha20Poly1305 keystore envelope.';
   String get keystoreOutputFile => isZh
-      ? '密钥库输出文件 (.kybe)'
-      : 'Keystore Output File (.kybe)';
+      ? '密钥库保存路径 (.kybe)'
+      : 'Keystore Save Path (.kybe)';
+  String get keystoreSelectFile => isZh
+      ? '选择密钥库文件 (.kybe)'
+      : 'Select Keystore File (.kybe)';
+  String get browseFile => isZh ? '浏览选择文件' : 'Browse File';
+  String get chooseSaveLocation => isZh ? '选择保存位置' : 'Choose Save Location';
+  String get autoGenerateName => isZh ? '自动生成文件名' : 'Auto-generate Name';
+  String get forgePathHint => isZh
+      ? '选择保存位置，或由系统保存弹窗命名 (.kybe)'
+      : 'Choose save path via dialog (.kybe)';
+  String get loadPathHint => isZh
+      ? '点击右侧图标选择已有 .kybe 密钥库文件'
+      : 'Click icon to select an existing .kybe keystore';
+  String get keyfilePathHint => isZh
+      ? '选择已有物理 Keyfile 或生成新密钥文件'
+      : 'Browse existing Keyfile or generate new one';
   String get masterPassword => isZh ? '主保护口令' : 'Master Protection Password';
   String get confirmPassword => isZh ? '确认口令' : 'Confirm Password';
   String get zeroPlaintextPolicy => isZh
@@ -115,7 +147,8 @@ class LocaleState extends ChangeNotifier {
   String get cancel => isZh ? '取消' : 'CANCEL';
   String get passwordsDoNotMatch => isZh ? '两次输入的口令不一致' : 'Passwords do not match';
   String get passwordEmpty => isZh ? '口令不能为空' : 'Password cannot be empty';
-  String get specifyKeystorePath => isZh ? '请指定密钥库文件保存路径' : 'Please specify a keystore path';
+  String get specifyKeystorePath => isZh ? '请先选择密钥库文件或保存路径' : 'Please select a keystore file or save path';
+  String get keystoreNotFound => isZh ? '选择的密钥库文件不存在，请重新选择' : 'Selected keystore file does not exist';
   String get identityForgedSuccess => isZh ? '后量子身份铸造成功' : 'IDENTITY FORGED SUCCESSFULLY';
 
   // Protection Schemes & Keyfile
@@ -194,8 +227,8 @@ class LocaleState extends ChangeNotifier {
       ? '模式 A: 即时内存文本加解密'
       : 'MODE A: INSTANT MEMORY / TEXT VAULT';
   String get tabModeB => isZh
-      ? '模式 B: 64KB 分块文件流容器'
-      : 'MODE B: 64KB CHUNKED FILE STREAM VAULT';
+      ? '模式 B: 流式分块文件容器'
+      : 'MODE B: STREAM CHUNKED FILE VAULT';
   String get hybridKemEncryptTitle => isZh
       ? '后量子混合 KEM 加密 (X25519 + ML-KEM-1024)'
       : 'HYBRID KEM ENCRYPTION';
@@ -227,10 +260,14 @@ class LocaleState extends ChangeNotifier {
       ? '大文件流式隐蔽容器加密 (.DAT)'
       : 'LARGE FILE STREAM ENCRYPTION (STEALTH .DAT)';
   String get streamEncryptDesc => isZh
-      ? '按 64KB 连续认证分块对任意大小文件流式加密。容器头无任何固定魔数特征，并在每个分块的 Poly1305 AAD 中严格绑定分块序号与尾部标识，彻底免疫截断攻击。'
-      : 'Encrypts arbitrary files in 64KB authenticated chunks. The container header has no fixed magic bytes and binds chunk sequence index into Poly1305 AAD to prevent truncation attacks.';
+      ? '按连续认证分块对任意大小文件流式加密。容器头无任何固定魔数特征，并在每个分块的 Poly1305 AAD 中严格绑定分块序号与尾部标识，彻底免疫截断攻击。'
+      : 'Encrypts arbitrary files in authenticated stream chunks. The container header has no fixed magic bytes and binds chunk sequence index into Poly1305 AAD to prevent truncation attacks.';
   String get sourceFilePath => isZh ? '源文件路径' : 'Source File Path';
+  String get sourceFileHint => isZh ? '点击右侧图标选择需要加密的文件' : 'Click icon to select input file';
   String get targetStealthFile => isZh ? '目标隐蔽文件路径 (.dat)' : 'Target Stealth File (.dat)';
+  String get targetStealthHint => isZh ? '选择加密容器输出保存位置' : 'Choose output save location (.dat)';
+  String get sourceFileNotFound => isZh ? '源文件不存在，请先选择有效的本地文件' : 'Source file not found. Please select a valid file.';
+  String get encryptedFileNotFound => isZh ? '隐蔽容器文件不存在，请先选择有效文件' : 'Encrypted container file not found.';
   String get encryptFileStream => isZh ? '流式加密文件' : 'ENCRYPT FILE STREAM';
   String get streaming => isZh ? '流式加密中...' : 'STREAMING...';
   String get streamDecryptTitle => isZh
@@ -239,7 +276,9 @@ class LocaleState extends ChangeNotifier {
   String get encryptedContainerFile => isZh
       ? '已加密的隐蔽容器文件 (.dat)'
       : 'Encrypted Container File (.dat)';
+  String get encryptedContainerHint => isZh ? '点击右侧图标选择 .dat 容器文件' : 'Click icon to select .dat container';
   String get restoredOutputFile => isZh ? '解密还原后的文件路径' : 'Restored Output File Path';
+  String get restoredOutputHint => isZh ? '选择解密还原文件的保存位置' : 'Choose restored output file path';
   String get decryptFileAndVerify => isZh ? '解密文件并验签' : 'DECRYPT FILE & VERIFY';
   String get streamDecrypting => isZh ? '流式解密中...' : 'STREAM DECRYPTING...';
 

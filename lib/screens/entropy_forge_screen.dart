@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:pqc_kybe/services/file_dialog_helper.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
@@ -59,6 +60,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
   }
 
   late final TextEditingController _forgePathController;
+  bool _hasCustomForgePath = false;
   final _forgePasswordController = TextEditingController();
   final _forgeConfirmController = TextEditingController();
   final _forgeKeyfilePathController = TextEditingController();
@@ -75,12 +77,11 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
   @override
   void initState() {
     super.initState();
-    _forgePathController = TextEditingController(text: _generateTimestampedKeystoreName());
-    _forgeKeyfilePathController.text = _generateTimestampedKeyfileName();
-    final defaultLoad = widget.identityState.knownKeystores.isNotEmpty
-        ? widget.identityState.knownKeystores.first
-        : 'my_identity.kybe';
-    _loadPathController = TextEditingController(text: defaultLoad);
+    _forgePathController = TextEditingController();
+    final existing = widget.identityState.knownKeystores;
+    _loadPathController = TextEditingController(
+      text: existing.isNotEmpty ? existing.first : '',
+    );
     _initSession();
   }
 
@@ -120,39 +121,85 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     }
   }
 
-  void _handleGenerateKeyfile() {
+  Future<void> _pickForgeSavePath() async {
+    final picked = await FileDialogHelper.pickKeystoreSave(
+      currentPath: _forgePathController.text,
+      suggestedName: _generateTimestampedKeystoreName(),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _forgePathController.text = picked;
+        _hasCustomForgePath = true;
+      });
+    }
+  }
+
+  Future<void> _pickForgeKeyfileOpen() async {
+    final picked = await FileDialogHelper.pickKeyfileOpen(
+      currentPath: _forgeKeyfilePathController.text,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _forgeKeyfilePathController.text = picked;
+      });
+    }
+  }
+
+  Future<void> _pickLoadKeystoreFile() async {
+    final picked = await FileDialogHelper.pickKeystoreOpen(
+      currentPath: _loadPathController.text,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _loadPathController.text = picked;
+      });
+    }
+  }
+
+  Future<void> _pickLoadKeyfile() async {
+    final picked = await FileDialogHelper.pickKeyfileOpen(
+      currentPath: _loadKeyfilePathController.text,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _loadKeyfilePathController.text = picked;
+      });
+    }
+  }
+
+  Future<void> _handleGenerateKeyfile() async {
     final l10n = widget.localeState;
-    final path = _forgeKeyfilePathController.text.trim();
-    final targetPath = path.isNotEmpty ? path : _generateTimestampedKeyfileName();
+    final picked = await FileDialogHelper.pickKeyfileSave(
+      currentPath: _forgeKeyfilePathController.text,
+      suggestedName: _generateTimestampedKeyfileName(),
+    );
+    if (picked == null || picked.trim().isEmpty) return;
 
     final rand = Random.secure();
     final bytes = List<int>.generate(32, (_) => rand.nextInt(256));
 
     try {
-      final file = File(targetPath);
+      final file = File(picked);
       if (file.parent.path.isNotEmpty && !file.parent.existsSync()) {
         file.parent.createSync(recursive: true);
       }
       file.writeAsBytesSync(bytes);
+      if (!mounted) return;
       setState(() {
-        _forgeKeyfilePathController.text = targetPath;
+        _forgeKeyfilePathController.text = picked;
       });
-      _showToast('${l10n.keyfileCreatedToast} $targetPath');
+      _showToast('${l10n.keyfileCreatedToast} $picked');
     } catch (e) {
+      if (!mounted) return;
       _showToast('Keyfile creation failed: $e');
     }
   }
 
   Future<void> _handleForgeIdentity() async {
     final l10n = widget.localeState;
-    final path = _forgePathController.text.trim();
     final pw = _forgePasswordController.text;
     final confirm = _forgeConfirmController.text;
 
-    if (path.isEmpty) {
-      _showToast(l10n.specifyKeystorePath);
-      return;
-    }
     if (pw.isEmpty) {
       _showToast(l10n.passwordEmpty);
       return;
@@ -184,6 +231,26 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
       effectivePassword = [...utf8.encode(pw), ...kfBytes];
     }
 
+    // Keystore path resolution:
+    // When the user explicitly picked or entered a keystore path, use it strictly and
+    // NEVER auto-generate an extra output file. Otherwise open OS Save File dialog.
+    String path = _forgePathController.text.trim();
+    if (!_hasCustomForgePath && path.isEmpty) {
+      final picked = await FileDialogHelper.pickKeystoreSave(
+        suggestedName: _generateTimestampedKeystoreName(),
+      );
+      if (picked == null || picked.trim().isEmpty) {
+        return;
+      }
+      path = picked.trim();
+      if (mounted) {
+        setState(() {
+          _forgePathController.text = path;
+          _hasCustomForgePath = true;
+        });
+      }
+    }
+
     _forgePasswordController.clear();
     _forgeConfirmController.clear();
 
@@ -200,7 +267,8 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
       if (!mounted) return;
       _showToast(l10n.identityForgedSuccess);
       setState(() {
-        _forgePathController.text = _generateTimestampedKeystoreName();
+        _forgePathController.clear();
+        _hasCustomForgePath = false;
       });
     } catch (e) {
       if (!mounted) return;
@@ -215,7 +283,15 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     final path = _loadPathController.text.trim();
     final pw = _loadPasswordController.text;
 
-    if (path.isEmpty || pw.isEmpty) {
+    if (path.isEmpty) {
+      _showToast(l10n.specifyKeystorePath);
+      return;
+    }
+    if (!File(path).existsSync()) {
+      _showToast(l10n.keystoreNotFound);
+      return;
+    }
+    if (pw.isEmpty) {
       _showToast(l10n.passwordEmpty);
       return;
     }
@@ -245,9 +321,11 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
       widget.identityState.setIdentity(info, path);
       if (!mounted) return;
       _showToast('${l10n.identityUnlockedToast} ${widget.identityState.abbreviatedFingerprint}');
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
-      _showToast('Unlock failed: $e');
+      _showToast(l10n.isZh
+          ? '解锁失败：口令不正确或密钥库文件损坏'
+          : 'Unlock failed: incorrect password or invalid keystore');
     } finally {
       if (mounted) setState(() => _isLoadingKeystore = false);
     }
@@ -540,17 +618,42 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
               // Keystore Output Path
               TextField(
                 controller: _forgePathController,
+                onChanged: (val) => setState(() => _hasCustomForgePath = val.trim().isNotEmpty),
                 decoration: InputDecoration(
                   labelText: l10n.keystoreOutputFile,
+                  hintText: l10n.forgePathHint,
                   prefixIcon: const Icon(Icons.save_outlined, size: 18),
-                  suffixIcon: IconButton(
-                    tooltip: l10n.isZh ? '生成新时间戳文件名' : 'Generate Timestamped Name',
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    onPressed: () {
-                      setState(() {
-                        _forgePathController.text = _generateTimestampedKeystoreName();
-                      });
-                    },
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_forgePathController.text.isNotEmpty)
+                        IconButton(
+                          tooltip: l10n.isZh ? '清空' : 'Clear',
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                          onPressed: () {
+                            setState(() {
+                              _forgePathController.clear();
+                              _hasCustomForgePath = false;
+                            });
+                          },
+                        )
+                      else
+                        IconButton(
+                          tooltip: l10n.autoGenerateName,
+                          icon: const Icon(Icons.auto_fix_high_outlined, size: 18),
+                          onPressed: () {
+                            setState(() {
+                              _forgePathController.text = _generateTimestampedKeystoreName();
+                              _hasCustomForgePath = true;
+                            });
+                          },
+                        ),
+                      IconButton(
+                        tooltip: l10n.chooseSaveLocation,
+                        icon: const Icon(Icons.save_as_outlined, size: 18),
+                        onPressed: _pickForgeSavePath,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -605,11 +708,22 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
                   controller: _forgeKeyfilePathController,
                   decoration: InputDecoration(
                     labelText: l10n.keyfilePathLabel,
+                    hintText: l10n.keyfilePathHint,
                     prefixIcon: const Icon(Icons.insert_drive_file_outlined, size: 18),
-                    suffixIcon: IconButton(
-                      tooltip: l10n.generateNewKeyfile,
-                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                      onPressed: _handleGenerateKeyfile,
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: l10n.browseFile,
+                          icon: const Icon(Icons.file_open_outlined, size: 18),
+                          onPressed: _pickForgeKeyfileOpen,
+                        ),
+                        IconButton(
+                          tooltip: l10n.generateNewKeyfile,
+                          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                          onPressed: _handleGenerateKeyfile,
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -675,8 +789,14 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
               TextField(
                 controller: _loadPathController,
                 decoration: InputDecoration(
-                  labelText: l10n.keystoreOutputFile,
-                  prefixIcon: const Icon(Icons.file_open_outlined, size: 18),
+                  labelText: l10n.keystoreSelectFile,
+                  hintText: l10n.loadPathHint,
+                  prefixIcon: const Icon(Icons.key_outlined, size: 18),
+                  suffixIcon: IconButton(
+                    tooltip: l10n.browseFile,
+                    icon: const Icon(Icons.file_open_outlined, size: 18),
+                    onPressed: _pickLoadKeystoreFile,
+                  ),
                 ),
               ),
               if (widget.identityState.knownKeystores.isNotEmpty) ...[
@@ -739,7 +859,13 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
                   controller: _loadKeyfilePathController,
                   decoration: InputDecoration(
                     labelText: l10n.keyfilePathLabel,
+                    hintText: l10n.keyfilePathHint,
                     prefixIcon: const Icon(Icons.vpn_key_rounded, size: 18),
+                    suffixIcon: IconButton(
+                      tooltip: l10n.browseFile,
+                      icon: const Icon(Icons.file_open_outlined, size: 18),
+                      onPressed: _pickLoadKeyfile,
+                    ),
                   ),
                 ),
               ],

@@ -1,16 +1,28 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:pqc_kybe/services/app_preferences.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
 
 /// Global state manager for active user identity / keystore session.
 class IdentityState extends ChangeNotifier {
   PublicKeyInfo? _currentIdentity;
   String? _keystorePath;
-  final Set<String> _knownKeystores = {'my_identity.kybe'};
+  final Set<String> _knownKeystores = <String>{};
+  final bool _persistKeystores;
+
+  IdentityState({bool loadPersisted = true}) : _persistKeystores = loadPersisted {
+    if (loadPersisted) {
+      _knownKeystores.addAll(AppPreferences.instance.loadExistingKeystores());
+    }
+  }
 
   PublicKeyInfo? get currentIdentity => _currentIdentity;
   String? get keystorePath => _keystorePath;
   bool get hasIdentity => _currentIdentity != null;
-  List<String> get knownKeystores => _knownKeystores.toList();
+
+  /// Returns only keystore paths that actually exist on disk.
+  List<String> get knownKeystores =>
+      _knownKeystores.where((p) => File(p).existsSync()).toList();
 
   Uint8List? get publicKeyBytes => _currentIdentity?.publicKeyBytes;
 
@@ -25,14 +37,20 @@ class IdentityState extends ChangeNotifier {
 
   void addKnownKeystore(String path) {
     final trimmed = path.trim();
-    if (trimmed.isNotEmpty && !_knownKeystores.contains(trimmed)) {
+    if (trimmed.isNotEmpty && File(trimmed).existsSync() && !_knownKeystores.contains(trimmed)) {
       _knownKeystores.add(trimmed);
+      if (_persistKeystores) {
+        AppPreferences.instance.saveKnownKeystores(knownKeystores);
+      }
       notifyListeners();
     }
   }
 
   void removeKnownKeystore(String path) {
     if (_knownKeystores.remove(path)) {
+      if (_persistKeystores) {
+        AppPreferences.instance.saveKnownKeystores(knownKeystores);
+      }
       notifyListeners();
     }
   }
