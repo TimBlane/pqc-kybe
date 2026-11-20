@@ -6,6 +6,7 @@ import 'package:pqc_kybe/state/identity_state.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/theme/m3_theme.dart';
 import 'package:pqc_kybe/theme/theme_controller.dart';
+import 'package:pqc_kybe/widgets/pqc_kybe_logo.dart';
 
 class HomeScreen extends StatefulWidget {
   final IdentityState identityState;
@@ -326,19 +327,7 @@ class _HomeScreenState extends State<HomeScreen> {
       leading: Column(
         children: [
           const SizedBox(height: 12),
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(
-              Icons.shield_rounded,
-              color: colorScheme.onPrimaryContainer,
-              size: 24,
-            ),
-          ),
+          const PqcKybeLogo(size: 46),
           const SizedBox(height: 8),
           Text(
             'PQC',
@@ -583,14 +572,7 @@ class _HomeScreenState extends State<HomeScreen> {
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(Icons.shield_rounded, size: 18, color: colorScheme.onPrimaryContainer),
-          ),
+          const PqcKybeLogo(size: 30),
           const SizedBox(width: 10),
           Text(
             'PQC-KYBE',

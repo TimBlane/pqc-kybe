@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=PQC-Kybe
+GenericName=Post-Quantum Security & Privacy Hub
+Comment=Physical-entropy hybrid ML-KEM-1024 + X25519 encryption suite
+Exec=pqc_kybe
+Icon=pqc_kybe
+Terminal=false
+Type=Application
+Categories=Security;Utility;
+StartupWMClass=com.example.pqc_kybe

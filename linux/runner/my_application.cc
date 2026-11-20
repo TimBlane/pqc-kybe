@@ -14,6 +14,65 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+static gboolean prefers_dark_gtk_theme() {
+  GtkSettings* settings = gtk_settings_get_default();
+  if (settings == nullptr) {
+    return TRUE;
+  }
+
+  gboolean prefer_dark = FALSE;
+  gchar* theme_name = nullptr;
+  g_object_get(settings,
+               "gtk-application-prefer-dark-theme", &prefer_dark,
+               "gtk-theme-name", &theme_name,
+               nullptr);
+
+  gboolean is_dark = prefer_dark;
+  if (!is_dark && theme_name != nullptr) {
+    gchar* lower = g_ascii_strdown(theme_name, -1);
+    is_dark = (g_strrstr(lower, "dark") != nullptr);
+    g_free(lower);
+  }
+  g_free(theme_name);
+  return is_dark;
+}
+
+static void apply_bundled_window_icon(GtkWindow* window) {
+  g_autoptr(GError) exe_err = nullptr;
+  gchar* exe_path = g_file_read_link("/proc/self/exe", &exe_err);
+  if (exe_path == nullptr) {
+    return;
+  }
+
+  gchar* exe_dir = g_path_get_dirname(exe_path);
+  g_free(exe_path);
+
+  const gchar* preferred_name = prefers_dark_gtk_theme()
+                                    ? "pqc_kybe_dark.png"
+                                    : "pqc_kybe_light.png";
+  gchar* icon_path = g_build_filename(
+      exe_dir, "data", "flutter_assets", "assets", "icons", preferred_name, nullptr);
+  g_free(exe_dir);
+
+  if (!g_file_test(icon_path, G_FILE_TEST_EXISTS)) {
+    g_free(icon_path);
+    return;
+  }
+
+  g_autoptr(GError) icon_err = nullptr;
+  GdkPixbuf* pixbuf = gdk_pixbuf_new_from_file(icon_path, &icon_err);
+  if (pixbuf != nullptr) {
+    gtk_window_set_icon(window, pixbuf);
+    gtk_window_set_default_icon(pixbuf);
+    g_object_unref(pixbuf);
+  } else {
+    g_warning("Failed to load window icon %s: %s",
+              icon_path,
+              icon_err != nullptr ? icon_err->message : "unknown error");
+  }
+  g_free(icon_path);
+}
+
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
@@ -53,6 +112,7 @@ static void my_application_activate(GApplication* application) {
   }
 
   gtk_window_set_default_size(window, 1280, 720);
+  apply_bundled_window_icon(window);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(

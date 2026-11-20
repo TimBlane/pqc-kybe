@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <mask id="pqc-kybe-dark-bare-pocket" maskUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="128" height="128" fill="white" />
+      <rect x="36.74" y="46.02" width="35.96" height="35.96" rx="9.86" fill="black" />
+    </mask>
+  </defs>
+
+  <!-- Deep Teal Orthogonal Axes (Dark Mode Bare, 1.16x) -->
+  <g mask="url(#pqc-kybe-dark-bare-pocket)" stroke="#0D9488" stroke-opacity="0.92" stroke-width="6.96" stroke-linecap="round">
+    <line x1="12.96" y1="64" x2="115.04" y2="64" />
+    <line x1="54.72" y1="12.96" x2="54.72" y2="115.04" />
+  </g>
+
+  <!-- Luminous Quantum Teal Elliptic Curve (1.16x) -->
+  <path
+    d="M 105.76 15.28 C 89.52 31.52, 80.24 41.96, 69.8 41.96 C 59.36 41.96, 52.4 32.68, 41.96 32.68 C 28.04 32.68, 21.08 46.6, 21.08 64 C 21.08 81.4, 28.04 95.32, 41.96 95.32 C 52.4 95.32, 59.36 86.04, 69.8 86.04 C 80.24 86.04, 89.52 96.48, 105.76 112.72"
+    stroke="#2DD4BF"
+    stroke-width="3.48"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Vault Lock Core with Negative-Space Keyhole -->
+  <path
+    fill-rule="evenodd"
+    fill="#2DD4BF"
+    d="M 47.76 50.08 H 61.68 A 6.96 6.96 0 0 1 68.64 57.04 V 70.96 A 6.96 6.96 0 0 1 61.68 77.92 H 47.76 A 6.96 6.96 0 0 1 40.8 70.96 V 57.04 A 6.96 6.96 0 0 1 47.76 50.08 Z M 52.63 64.23 A 3.71 3.71 0 1 1 56.81 64.23 L 57.74 72.58 H 51.7 Z"
+  />
+</svg>
