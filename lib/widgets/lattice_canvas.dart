@@ -1,8 +1,32 @@
 import 'dart:math';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/theme/m3_theme.dart';
+
+/// Eagerly claims the gesture arena on pointer down so dragging inside the
+/// entropy canvas never triggers outer vertical page scrolling on mobile/touch.
+class _EagerCanvasDragRecognizer extends OneSequenceGestureRecognizer {
+  @override
+  String get debugDescription => 'eager_canvas_drag';
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (!event.down) {
+      stopTrackingPointer(event.pointer);
+    }
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {}
+}
 
 class LatticeEntropyCanvas extends StatefulWidget {
   final void Function(EntropyStatus status) onEntropyUpdate;
@@ -187,7 +211,16 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
               _pointerPos = null;
               if (mounted) setState(() {});
             },
-            child: Stack(
+            child: RawGestureDetector(
+              behavior: HitTestBehavior.opaque,
+              gestures: <Type, GestureRecognizerFactory>{
+                _EagerCanvasDragRecognizer:
+                    GestureRecognizerFactoryWithHandlers<_EagerCanvasDragRecognizer>(
+                  () => _EagerCanvasDragRecognizer(),
+                  (_) {},
+                ),
+              },
+              child: Stack(
               fit: StackFit.expand,
               children: [
                 // 1. M3 Lattice Gravitational Canvas
@@ -207,32 +240,33 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
                 Positioned(
                   top: 16,
                   left: 20,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: statusColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: statusColor.withValues(alpha: 0.35),
-                            width: 1,
-                          ),
+                  right: 20,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: statusColor.withValues(alpha: 0.35),
+                          width: 1,
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: statusColor,
-                                shape: BoxShape.circle,
-                              ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: statusColor,
+                              shape: BoxShape.circle,
                             ),
-                            const SizedBox(width: 8),
-                            Text(
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
                               widget.isReady
                                   ? (l10n.isZh ? '物理熵饱和就绪 (≥ 512 比特)' : 'ENTROPY SATURATED (≥ 512 BITS)')
                                   : _isLowEntropyMotion
@@ -245,10 +279,10 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
                                 letterSpacing: 0.3,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
 
@@ -257,8 +291,11 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
                   bottom: 16,
                   left: 20,
                   right: 20,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
                       // Rate Sparkline
                       Container(
@@ -340,7 +377,8 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
                       ],
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

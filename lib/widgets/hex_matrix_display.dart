@@ -108,36 +108,45 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
           children: [
             // Card Header: Title & Progress Chip
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.grid_view_rounded,
-                      size: 20,
-                      color: colorScheme.primary,
-                    ),
-                    const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.hexMatrixTitle,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          Icons.grid_view_rounded,
+                          size: 20,
+                          color: colorScheme.primary,
                         ),
-                        Text(
-                          l10n.hexMatrixSub,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                            fontSize: 11,
-                          ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.hexMatrixTitle,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              l10n.hexMatrixSub,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
@@ -195,58 +204,62 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
 
                         // 8 Capsule Cells
                         Expanded(
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: List.generate(8, (colIdx) {
-                              final byteIdx = rowIdx * 8 + colIdx;
-                              final byteVal = rowBytes[colIdx];
-                              final pulse = _pulseIntensities[byteIdx];
-                              final isHalf = colIdx == 4;
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: List.generate(8, (colIdx) {
+                                final byteIdx = rowIdx * 8 + colIdx;
+                                final byteVal = rowBytes[colIdx];
+                                final pulse = _pulseIntensities[byteIdx];
+                                final isHalf = colIdx == 4;
 
-                              // M3 Tonal Diff Transition
-                              final cellBg = Color.lerp(
-                                colorScheme.surfaceContainerHigh,
-                                colorScheme.primaryContainer,
-                                pulse,
-                              )!;
+                                // M3 Tonal Diff Transition
+                                final cellBg = Color.lerp(
+                                  colorScheme.surfaceContainerHigh,
+                                  colorScheme.primaryContainer,
+                                  pulse,
+                                )!;
 
-                              final textColor = Color.lerp(
-                                colorScheme.onSurfaceVariant,
-                                colorScheme.onPrimaryContainer,
-                                pulse,
-                              )!;
+                                final textColor = Color.lerp(
+                                  colorScheme.onSurfaceVariant,
+                                  colorScheme.onPrimaryContainer,
+                                  pulse,
+                                )!;
 
-                              final hexStr =
-                                  byteVal.toRadixString(16).padLeft(2, '0').toUpperCase();
+                                final hexStr =
+                                    byteVal.toRadixString(16).padLeft(2, '0').toUpperCase();
 
-                              return Row(
-                                children: [
-                                  if (isHalf) const SizedBox(width: 6),
-                                  AnimatedContainer(
-                                    duration: const Duration(milliseconds: 150),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: cellBg,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      hexStr,
-                                      style: M3Theme.mono(
-                                        context,
-                                        fontSize: 11,
-                                        fontWeight: pulse > 0.1
-                                            ? FontWeight.bold
-                                            : FontWeight.w500,
-                                        color: textColor,
+                                return Row(
+                                  children: [
+                                    SizedBox(width: colIdx == 0 ? 0 : (isHalf ? 8 : 4)),
+                                    AnimatedContainer(
+                                      duration: const Duration(milliseconds: 150),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: cellBg,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        hexStr,
+                                        style: M3Theme.mono(
+                                          context,
+                                          fontSize: 11,
+                                          fontWeight: pulse > 0.1
+                                              ? FontWeight.bold
+                                              : FontWeight.w500,
+                                          color: textColor,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              );
-                            }),
+                                  ],
+                                );
+                              }),
+                            ),
                           ),
                         ),
                       ],
@@ -277,18 +290,21 @@ class _HexMatrixDisplayState extends State<HexMatrixDisplay>
 
             // Tabular Readout Footer
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  '${l10n.accumulatedMinEntropy}: ${widget.accumulatedBits.toStringAsFixed(1)} / 512.0 bits',
-                  style: M3Theme.mono(
-                    context,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurfaceVariant,
+                Expanded(
+                  child: Text(
+                    '${l10n.accumulatedMinEntropy}: ${widget.accumulatedBits.clamp(0.0, 512.0).toStringAsFixed(1)} / 512.0 bits',
+                    style: M3Theme.mono(
+                      context,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
                       width: 7,

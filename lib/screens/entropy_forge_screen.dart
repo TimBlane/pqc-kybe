@@ -173,11 +173,12 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
 
     try {
       await generateKeyfile(outputPath: picked);
+      await FileDialogHelper.finalizeSavedFile(picked);
       if (!mounted) return;
       setState(() {
         _forgeKeyfilePathController.text = picked;
       });
-      _showToast('${l10n.keyfileCreatedToast} $picked');
+      _showToast('${l10n.keyfileCreatedToast} ${FileDialogHelper.displayLabelFor(picked)}');
     } catch (e) {
       if (!mounted) return;
       _showToast('Keyfile creation failed: $e');
@@ -244,13 +245,15 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
 
     setState(() => _isForging = true);
     try {
+      final resolvedOutPath = await FileDialogHelper.resolveWritablePath(path);
       final info = await generateAndSaveIdentity(
         password: utf8.encode(pw),
         keyfilePath: keyfilePath,
-        outputPath: path,
+        outputPath: resolvedOutPath,
       );
+      await FileDialogHelper.finalizeSavedFile(resolvedOutPath);
 
-      widget.identityState.setIdentity(info, path);
+      widget.identityState.setIdentity(info, resolvedOutPath);
       _initSession();
 
       if (!mounted) return;

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 
 /// Validation outcomes for dedicated 32-byte `.key` Keyfile inputs.
 enum KeyfileValidationResult {
@@ -9,9 +10,23 @@ enum KeyfileValidationResult {
   invalidSize,
 }
 
-/// Unified wrapper around native OS file open/save dialogs via `file_selector`.
+class _PendingAndroidSafSave {
+  final String uri;
+  final String displayName;
+
+  const _PendingAndroidSafSave({
+    required this.uri,
+    required this.displayName,
+  });
+}
+
+/// Unified wrapper around native OS file open/save dialogs via `file_selector`
+/// and Android SAF (`ACTION_CREATE_DOCUMENT`) export bridging.
 class FileDialogHelper {
   static const int keyfileSizeBytes = 32;
+  static const MethodChannel _androidSafChannel = MethodChannel('io.github.timblane.pqckybe/android_saf');
+  static final Map<String, _PendingAndroidSafSave> _pendingSafSaves = {};
+  static final Map<String, String> _androidDisplayNames = {};
   static const XTypeGroup kybeGroup = XTypeGroup(
     label: 'PQC-Kybe Keystore (.kybe)',
     extensions: <String>['kybe'],
@@ -61,24 +76,98 @@ class FileDialogHelper {
     return file?.path;
   }
 
+  static Future<String> _getAndroidVaultDir() async {
+    final dir = await _androidSafChannel.invokeMethod<String>('getAppVaultDir');
+    if (dir == null || dir.trim().isEmpty) {
+      return Directory.systemTemp.path;
+    }
+    return dir;
+  }
+
+  static String _sanitizeFileName(String rawName, String fallback) {
+    final base = rawName.trim().split(RegExp(r'[/\\]')).last.trim();
+    return base.isEmpty ? fallback : base;
+  }
+
+  static String _ensureExtension(String path, String? ext) {
+    if (ext == null || ext.isEmpty) return path;
+    return path.toLowerCase().endsWith(ext.toLowerCase()) ? path : '$path$ext';
+  }
+
+  /// Resolves user-entered or relative paths on Android into the writable app
+  /// vault directory when POSIX writes to `/storage/emulated/` would fail.
+  static Future<String> resolveWritablePath(String rawPath) async {
+    final trimmed = rawPath.trim();
+    if (!Platform.isAndroid || trimmed.isEmpty) return trimmed;
+    final looksRelative = !trimmed.startsWith('/');
+    final pointsToSharedStorage =
+        trimmed.startsWith('/storage/') || trimmed.startsWith('/sdcard/');
+    if (!looksRelative && !pointsToSharedStorage) return trimmed;
+    final vaultDir = await _getAndroidVaultDir();
+    final safeName = _sanitizeFileName(trimmed, 'output.bin');
+    return '$vaultDir/$safeName';
+  }
+
+  /// Exports a staged Android file to the SAF URI picked via `ACTION_CREATE_DOCUMENT`.
+  static Future<void> finalizeSavedFile(String localPath) async {
+    if (!Platform.isAndroid) return;
+    final pending = _pendingSafSaves.remove(localPath);
+    if (pending == null) return;
+    await _androidSafChannel.invokeMethod<bool>(
+      'writeLocalFileToUri',
+      <String, String>{
+        'localPath': localPath,
+        'uriString': pending.uri,
+      },
+    );
+  }
+
+  /// Human-readable file label for toasts (shows SAF display name on Android).
+  static String displayLabelFor(String localPath) {
+    return _androidDisplayNames[localPath] ?? localPath;
+  }
+
   static Future<String?> _pickSavePath({
     required List<XTypeGroup> acceptedTypeGroups,
     String? initialDirectory,
     required String suggestedName,
+    String? requiredExtension,
   }) async {
-    try {
-      final loc = await getSaveLocation(
-        acceptedTypeGroups: acceptedTypeGroups,
-        initialDirectory: initialDirectory,
-        suggestedName: suggestedName,
+    if (Platform.isAndroid) {
+      final safResult = await _androidSafChannel.invokeMapMethod<String, dynamic>(
+        'createDocument',
+        <String, String>{
+          'suggestedName': suggestedName,
+          'mimeType': '*/*',
+        },
       );
-      return loc?.path;
-    } on UnimplementedError {
-      // Android's file_selector implementation provides getDirectoryPath rather than getSaveLocation.
-      final dir = await getDirectoryPath(initialDirectory: initialDirectory);
-      if (dir == null || dir.trim().isEmpty) return null;
-      return '$dir${Platform.pathSeparator}$suggestedName';
+      if (safResult == null) return null;
+      final uri = (safResult['uri'] as String?)?.trim() ?? '';
+      if (uri.isEmpty) return null;
+      final displayName = _sanitizeFileName(
+        (safResult['displayName'] as String?) ?? suggestedName,
+        suggestedName,
+      );
+      final vaultDir = await _getAndroidVaultDir();
+      final localFileName = _ensureExtension(displayName, requiredExtension);
+      final localPath = '$vaultDir/$localFileName';
+      _pendingSafSaves[localPath] = _PendingAndroidSafSave(
+        uri: uri,
+        displayName: displayName,
+      );
+      _androidDisplayNames[localPath] = displayName;
+      return localPath;
     }
+
+    final loc = await getSaveLocation(
+      acceptedTypeGroups: acceptedTypeGroups,
+      initialDirectory: initialDirectory,
+      suggestedName: suggestedName,
+    );
+    if (loc == null) return null;
+    final p = loc.path.trim();
+    if (p.isEmpty) return null;
+    return _ensureExtension(p, requiredExtension);
   }
 
   /// Opens native OS save dialog to choose save path for a `.kybe` keystore.
@@ -86,21 +175,20 @@ class FileDialogHelper {
     String? currentPath,
     required String suggestedName,
   }) async {
-    final path = await _pickSavePath(
+    return _pickSavePath(
       acceptedTypeGroups: const <XTypeGroup>[kybeGroup, allFilesGroup],
       initialDirectory: _parentDirIfExists(currentPath),
       suggestedName: _basenameOrDefault(currentPath, suggestedName),
+      requiredExtension: '.kybe',
     );
-    if (path == null) return null;
-    final p = path.trim();
-    if (p.isEmpty) return null;
-    return p.endsWith('.kybe') ? p : '$p.kybe';
   }
 
   /// Opens native OS file chooser to pick an app-generated `.key` Keyfile (32 bytes).
   static Future<String?> pickKeyfileOpen({String? currentPath}) async {
     final file = await openFile(
-      acceptedTypeGroups: const <XTypeGroup>[keyfileGroup],
+      acceptedTypeGroups: Platform.isAndroid
+          ? const <XTypeGroup>[keyfileGroup, allFilesGroup]
+          : const <XTypeGroup>[keyfileGroup],
       initialDirectory: _parentDirIfExists(currentPath),
     );
     return file?.path;
@@ -111,15 +199,12 @@ class FileDialogHelper {
     String? currentPath,
     required String suggestedName,
   }) async {
-    final path = await _pickSavePath(
+    return _pickSavePath(
       acceptedTypeGroups: const <XTypeGroup>[keyfileGroup],
       initialDirectory: _parentDirIfExists(currentPath),
       suggestedName: _basenameOrDefault(currentPath, suggestedName),
+      requiredExtension: '.key',
     );
-    if (path == null) return null;
-    final p = path.trim();
-    if (p.isEmpty) return null;
-    return p.toLowerCase().endsWith('.key') ? p : '$p.key';
   }
 
   /// Validates that [path] points to an existing 32-byte `.key` file generated by this app.

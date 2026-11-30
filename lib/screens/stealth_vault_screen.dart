@@ -390,11 +390,13 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     setState(() => _isEncryptingFile = true);
     final sw = Stopwatch()..start();
     try {
+      targetOutPath = await FileDialogHelper.resolveWritablePath(targetOutPath);
       await encryptFile(
         recipientPublicKeyBytes: pkBytes,
         inputPath: inPath,
         outputPath: targetOutPath,
       );
+      await FileDialogHelper.finalizeSavedFile(targetOutPath);
       sw.stop();
 
       final outFile = File(targetOutPath);
@@ -475,6 +477,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     final sw = Stopwatch()..start();
     try {
       _filePasswordController.clear();
+      targetOutPath = await FileDialogHelper.resolveWritablePath(targetOutPath);
 
       await decryptFile(
         keystorePath: keystorePath,
@@ -483,6 +486,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
         inputPath: inPath,
         outputPath: targetOutPath,
       );
+      await FileDialogHelper.finalizeSavedFile(targetOutPath);
       sw.stop();
 
       final outFile = File(targetOutPath);
@@ -635,20 +639,29 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Icon(Icons.lock_rounded, size: 18, color: colorScheme.primary),
-                        const SizedBox(width: 8),
-                        Text(
-                          l10n.hybridKemEncryptTitle,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Icon(Icons.lock_rounded, size: 18, color: colorScheme.primary),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              l10n.hybridKemEncryptTitle,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       '${plaintext.length} ${l10n.charsLabel} ${utf8.encode(plaintext).length} ${l10n.bytesLabel}',
                       style: M3Theme.mono(
@@ -778,10 +791,12 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                   children: [
                     Icon(Icons.lock_open_rounded, size: 18, color: colorScheme.secondary),
                     const SizedBox(width: 8),
-                    Text(
-                      l10n.hybridKemDecryptTitle,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Text(
+                        l10n.hybridKemDecryptTitle,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
@@ -796,37 +811,27 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: _msgDecryptKeystoreController,
-                        decoration: InputDecoration(
-                          labelText: l10n.keystoreSelectFile,
-                          hintText: l10n.loadPathHint,
-                          prefixIcon: const Icon(Icons.key_outlined, size: 18),
-                          suffixIcon: IconButton(
-                            tooltip: l10n.browseFile,
-                            icon: const Icon(Icons.file_open_outlined, size: 18),
-                            onPressed: _pickMsgDecryptKeystore,
-                          ),
-                        ),
-                      ),
+                TextField(
+                  controller: _msgDecryptKeystoreController,
+                  decoration: InputDecoration(
+                    labelText: l10n.keystoreSelectFile,
+                    hintText: l10n.loadPathHint,
+                    prefixIcon: const Icon(Icons.key_outlined, size: 18),
+                    suffixIcon: IconButton(
+                      tooltip: l10n.browseFile,
+                      icon: const Icon(Icons.file_open_outlined, size: 18),
+                      onPressed: _pickMsgDecryptKeystore,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _msgDecryptPasswordController,
-                        obscureText: true,
-                        decoration: InputDecoration(
-                          labelText: l10n.unlockPassword,
-                          prefixIcon: const Icon(Icons.password_rounded, size: 18),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _msgDecryptPasswordController,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: l10n.unlockPassword,
+                    prefixIcon: const Icon(Icons.password_rounded, size: 18),
+                  ),
                 ),
                 if (widget.identityState.knownKeystores.isNotEmpty) ...[
                   const SizedBox(height: 6),
@@ -1109,37 +1114,27 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                   ),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: _fileKeystoreController,
-                        decoration: InputDecoration(
-                          labelText: l10n.keystoreSelectFile,
-                          hintText: l10n.loadPathHint,
-                          prefixIcon: const Icon(Icons.key_rounded, size: 18),
-                          suffixIcon: IconButton(
-                            tooltip: l10n.browseFile,
-                            icon: const Icon(Icons.file_open_outlined, size: 18),
-                            onPressed: _pickFileDecryptKeystore,
-                          ),
-                        ),
-                      ),
+                TextField(
+                  controller: _fileKeystoreController,
+                  decoration: InputDecoration(
+                    labelText: l10n.keystoreSelectFile,
+                    hintText: l10n.loadPathHint,
+                    prefixIcon: const Icon(Icons.key_rounded, size: 18),
+                    suffixIcon: IconButton(
+                      tooltip: l10n.browseFile,
+                      icon: const Icon(Icons.file_open_outlined, size: 18),
+                      onPressed: _pickFileDecryptKeystore,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _filePasswordController,
-                        obscureText: true,
-                        decoration: InputDecoration(
-                          labelText: l10n.masterPassword,
-                          prefixIcon: const Icon(Icons.lock_outline, size: 18),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _filePasswordController,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: l10n.masterPassword,
+                    prefixIcon: const Icon(Icons.lock_outline, size: 18),
+                  ),
                 ),
                 if (widget.identityState.knownKeystores.isNotEmpty) ...[
                   const SizedBox(height: 6),
@@ -1254,13 +1249,13 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
               ],
             ),
             const SizedBox(height: 14),
-            _buildSpecRow(context, 'KEM', 'ML-KEM-1024 + X25519 (Hybrid)'),
-            _buildSpecRow(context, 'KDF', 'HKDF-SHA3-256 (32B Session Key)'),
-            _buildSpecRow(context, 'AEAD', 'XChaCha20Poly1305 (24B Nonce)'),
+            _buildSpecRow(context, 'KEM', 'ML-KEM-1024 + X25519'),
+            _buildSpecRow(context, 'KDF', 'HKDF-SHA3-256'),
+            _buildSpecRow(context, 'AEAD', 'XChaCha20-Poly1305'),
             _buildSpecRow(context, 'STREAM', 'Authenticated Stream Chunks'),
             _buildSpecRow(context, 'AAD', '[chunk_idx: u64 LE || is_final: u8]'),
-            _buildSpecRow(context, 'HEADER', '32B Blinded Salt (Zero Magic Bytes)'),
-            _buildSpecRow(context, 'KEYSTORE', 'Argon2id (m=64MB, t=3, p=4)'),
+            _buildSpecRow(context, 'HEADER', '32B Blinded Salt'),
+            _buildSpecRow(context, 'KEYSTORE', 'Argon2id'),
           ],
         ),
       ),
@@ -1283,12 +1278,16 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
               color: colorScheme.onSurfaceVariant,
             ),
           ),
-          Text(
-            value,
-            style: M3Theme.mono(
-              context,
-              fontSize: 11,
-              color: colorScheme.onSurface,
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: M3Theme.mono(
+                context,
+                fontSize: 11,
+                color: colorScheme.onSurface,
+              ),
             ),
           ),
         ],

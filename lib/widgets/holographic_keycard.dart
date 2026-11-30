@@ -361,15 +361,17 @@ class HolographicKeycard extends StatelessWidget {
     if (target == null || target.trim().isEmpty) return;
 
     try {
-      final targetFile = File(target);
+      final targetPath = await FileDialogHelper.resolveWritablePath(target);
+      final targetFile = File(targetPath);
       if (targetFile.parent.path.isNotEmpty && !targetFile.parent.existsSync()) {
         targetFile.parent.createSync(recursive: true);
       }
-      File(srcPath).copySync(target);
-      identityState.addKnownKeystore(target);
+      File(srcPath).copySync(targetPath);
+      await FileDialogHelper.finalizeSavedFile(targetPath);
+      identityState.addKnownKeystore(targetPath);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${l10n.backupSuccessToast} $target')),
+        SnackBar(content: Text('${l10n.backupSuccessToast} ${FileDialogHelper.displayLabelFor(targetPath)}')),
       );
     } catch (e) {
       if (!context.mounted) return;
