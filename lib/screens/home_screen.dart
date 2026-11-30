@@ -569,54 +569,65 @@ class _HomeScreenState extends State<HomeScreen> {
     return AppBar(
       backgroundColor: colorScheme.surface,
       surfaceTintColor: colorScheme.surfaceTint,
+      automaticallyImplyLeading: false,
+      titleSpacing: 12,
       title: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          const PqcKybeLogo(size: 30),
-          const SizedBox(width: 10),
+          const PqcKybeLogo(size: 28),
+          const SizedBox(width: 8),
           Text(
             'PQC-KYBE',
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w900,
-              letterSpacing: 0.5,
+              letterSpacing: 0.4,
             ),
           ),
-        ],
-      ),
-      actions: [
-        // ActionChip for Identity
-        Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: ActionChip(
-            avatar: Icon(
-              hasId ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
-              size: 14,
-              color: hasId ? colorScheme.primary : colorScheme.onSurfaceVariant,
-            ),
-            label: Text(
-              hasId ? widget.identityState.abbreviatedFingerprint : l10n.noIdentityMounted,
-              style: M3Theme.mono(
-                context,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: hasId ? colorScheme.primary : colorScheme.onSurfaceVariant,
+          const SizedBox(width: 8),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: ActionChip(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                labelPadding: const EdgeInsets.only(right: 6),
+                avatar: Icon(
+                  hasId ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
+                  size: 14,
+                  color: hasId ? colorScheme.primary : colorScheme.onSurfaceVariant,
+                ),
+                label: Text(
+                  hasId ? widget.identityState.abbreviatedFingerprint : l10n.noIdentityMounted,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: M3Theme.mono(
+                    context,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: hasId ? colorScheme.primary : colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                onPressed: hasId ? () => _showFingerprintDetails(context) : null,
               ),
             ),
-            onPressed: hasId ? () => _showFingerprintDetails(context) : null,
           ),
-        ),
-        // Language Toggle
-        TextButton(
-          onPressed: () => l10n.toggleLanguage(),
-          child: Text(l10n.isZh ? 'EN' : '中文', style: const TextStyle(fontWeight: FontWeight.bold)),
-        ),
-        // Theme Menu
-        if (widget.themeController != null)
-          IconButton(
-            icon: Icon(_getThemeIcon(widget.themeController!.themeMode)),
-            onPressed: () => widget.themeController!.cycleThemeMode(),
+          const SizedBox(width: 2),
+          TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(38, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: () => l10n.toggleLanguage(),
+            child: Text(l10n.isZh ? 'EN' : '中文', style: const TextStyle(fontWeight: FontWeight.bold)),
           ),
-      ],
+          if (widget.themeController != null)
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: Icon(_getThemeIcon(widget.themeController!.themeMode)),
+              onPressed: () => widget.themeController!.cycleThemeMode(),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -78,16 +78,22 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     if (widget.identityState.hasIdentity) {
       final pkHex = IdentityState.bytesToHex(widget.identityState.publicKeyBytes!);
       final ksPath = widget.identityState.keystorePath ?? '';
+      final displayKs = FileDialogHelper.displayLabelFor(ksPath);
+      final lastDisplayKs = _lastSyncedKeystorePath == null
+          ? null
+          : FileDialogHelper.displayLabelFor(_lastSyncedKeystorePath!);
       if (_msgRecipientPkController.text.isEmpty || _msgRecipientPkController.text == _lastSyncedPkHex) {
         _msgRecipientPkController.text = pkHex;
       }
       if (_msgDecryptKeystoreController.text.isEmpty ||
-          _msgDecryptKeystoreController.text == _lastSyncedKeystorePath) {
-        _msgDecryptKeystoreController.text = ksPath;
+          _msgDecryptKeystoreController.text == _lastSyncedKeystorePath ||
+          _msgDecryptKeystoreController.text == lastDisplayKs) {
+        _msgDecryptKeystoreController.text = displayKs;
       }
       if (_fileKeystoreController.text.isEmpty ||
-          _fileKeystoreController.text == _lastSyncedKeystorePath) {
-        _fileKeystoreController.text = ksPath;
+          _fileKeystoreController.text == _lastSyncedKeystorePath ||
+          _fileKeystoreController.text == lastDisplayKs) {
+        _fileKeystoreController.text = displayKs;
       }
       _lastSyncedPkHex = pkHex;
       _lastSyncedKeystorePath = ksPath;
@@ -275,7 +281,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
   Future<void> _handleDecryptBytes() async {
     final ctInput = _msgCiphertextController.text.trim();
-    final keystorePath = _msgDecryptKeystoreController.text.trim();
+    final keystorePath = FileDialogHelper.resolveReadablePath(_msgDecryptKeystoreController.text);
     final password = _msgDecryptPasswordController.text;
 
     if (ctInput.isEmpty || keystorePath.isEmpty || password.isEmpty) {
@@ -309,7 +315,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
         _showToast(widget.localeState.keyfileErrorMessage(kfStatus));
         return;
       }
-      keyfilePath = kfPath;
+      keyfilePath = FileDialogHelper.resolveReadablePath(kfPath);
     }
 
     setState(() => _isDecryptingText = true);
@@ -331,8 +337,8 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       });
 
       _showToast(widget.localeState.isZh
-          ? '解密成功，Poly1305 验签通过，耗时 ${sw.elapsedMilliseconds} ms'
-          : 'Decrypted & Poly1305 tag verified in ${sw.elapsedMilliseconds} ms');
+          ? '解密成功，完整性认证通过，耗时 ${sw.elapsedMilliseconds} ms'
+          : 'Decrypted & integrity verified in ${sw.elapsedMilliseconds} ms');
     } catch (e) {
       final msg = e.toString();
       final isKeyfileErr = msg.contains('Invalid keyfile');
@@ -348,7 +354,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
   }
 
   Future<void> _handleEncryptFile() async {
-    final inPath = _fileInputController.text.trim();
+    final inPath = FileDialogHelper.resolveReadablePath(_fileInputController.text);
     final outPath = _fileOutputController.text.trim();
     final pkHex = _msgRecipientPkController.text.trim();
 
@@ -410,13 +416,14 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       }
 
       setState(() {
+        final outDisplay = FileDialogHelper.displayLabelFor(targetOutPath);
         _fileSampleHeaderBytes = header;
         _fileEncryptStatus = widget.localeState.isZh
-            ? '✅ 加密成功，耗时 ${sw.elapsedMilliseconds} ms ($size 字节)\n文件头: 随机盐盲化封装，无特征魔数\nAEAD: 流式分块完整性认证保护'
-            : '✅ Encrypted in ${sw.elapsedMilliseconds} ms ($size bytes)\nHeader: Random salt blinded, zero magic bytes\nAEAD: Authenticated stream chunk protection';
-        _fileDecryptInputController.text = targetOutPath;
+            ? '✅ 加密成功，耗时 ${sw.elapsedMilliseconds} ms ($size 字节)\n文件头: 随机盐盲化封装，无特征魔数\n完整性: 分块认证保护'
+            : '✅ Encrypted in ${sw.elapsedMilliseconds} ms ($size bytes)\nHeader: Random salt blinded, zero magic bytes\nIntegrity: Authenticated stream chunks';
+        _fileDecryptInputController.text = outDisplay;
         if (!_hasCustomDecryptOutput || _fileDecryptOutputController.text.trim().isEmpty) {
-          _fileDecryptOutputController.text = _suggestRestoredPath(targetOutPath);
+          _fileDecryptOutputController.text = _suggestRestoredPath(outDisplay);
         }
       });
     } catch (e) {
@@ -427,9 +434,9 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
   }
 
   Future<void> _handleDecryptFile() async {
-    final inPath = _fileDecryptInputController.text.trim();
+    final inPath = FileDialogHelper.resolveReadablePath(_fileDecryptInputController.text);
     final outPath = _fileDecryptOutputController.text.trim();
-    final keystorePath = _fileKeystoreController.text.trim();
+    final keystorePath = FileDialogHelper.resolveReadablePath(_fileKeystoreController.text);
     final password = _filePasswordController.text;
 
     if (inPath.isEmpty || !File(inPath).existsSync()) {
@@ -470,7 +477,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
         _showToast(widget.localeState.keyfileErrorMessage(kfStatus));
         return;
       }
-      keyfilePath = kfPath;
+      keyfilePath = FileDialogHelper.resolveReadablePath(kfPath);
     }
 
     setState(() => _isDecryptingFile = true);
@@ -494,8 +501,8 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
       setState(() {
         _fileDecryptStatus = widget.localeState.isZh
-            ? '✅ Poly1305 AEAD 认证还原成功，耗时 ${sw.elapsedMilliseconds} ms ($size 字节)\n全部分块次序与防截断校验全部通过。'
-            : '✅ Poly1305 AEAD authenticated & restored in ${sw.elapsedMilliseconds} ms ($size bytes)\nFull chunk order & anti-truncation verified.';
+            ? '✅ 完整性认证通过并还原成功，耗时 ${sw.elapsedMilliseconds} ms ($size 字节)\n全部分块次序与防截断校验通过。'
+            : '✅ Integrity verified & restored in ${sw.elapsedMilliseconds} ms ($size bytes)\nChunk order & anti-truncation checks passed.';
       });
     } catch (e) {
       final msg = e.toString();
@@ -839,11 +846,15 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                     spacing: 6,
                     runSpacing: 4,
                     children: widget.identityState.knownKeystores.map((path) {
-                      final isSelected = _msgDecryptKeystoreController.text == path;
+                      final display = FileDialogHelper.displayLabelFor(path);
+                      final isSelected =
+                          FileDialogHelper.resolveReadablePath(_msgDecryptKeystoreController.text) ==
+                                  path ||
+                              _msgDecryptKeystoreController.text == display;
                       return ActionChip(
                         avatar: const Icon(Icons.history_rounded, size: 14),
                         label: Text(
-                          path,
+                          display,
                           style: M3Theme.mono(
                             context,
                             fontSize: 10,
@@ -852,7 +863,8 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                           ),
                         ),
                         backgroundColor: isSelected ? colorScheme.primaryContainer : null,
-                        onPressed: () => setState(() => _msgDecryptKeystoreController.text = path),
+                        onPressed: () =>
+                            setState(() => _msgDecryptKeystoreController.text = display),
                       );
                     }).toList(),
                   ),
@@ -914,12 +926,14 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                           children: [
                             Icon(Icons.verified_user_rounded, color: colorScheme.primary, size: 16),
                             const SizedBox(width: 6),
-                            Text(
-                              l10n.poly1305Confirmed,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: colorScheme.primary,
+                            Expanded(
+                              child: Text(
+                                l10n.poly1305Confirmed,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: colorScheme.primary,
+                                ),
                               ),
                             ),
                           ],
@@ -966,10 +980,12 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                   children: [
                     Icon(Icons.enhanced_encryption_rounded, size: 18, color: colorScheme.primary),
                     const SizedBox(width: 8),
-                    Text(
-                      l10n.streamEncryptTitle,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Text(
+                        l10n.streamEncryptTitle,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
@@ -1070,10 +1086,12 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                   children: [
                     Icon(Icons.no_encryption_rounded, size: 18, color: colorScheme.secondary),
                     const SizedBox(width: 8),
-                    Text(
-                      l10n.streamDecryptTitle,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Text(
+                        l10n.streamDecryptTitle,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
@@ -1142,11 +1160,15 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                     spacing: 6,
                     runSpacing: 4,
                     children: widget.identityState.knownKeystores.map((path) {
-                      final isSelected = _fileKeystoreController.text == path;
+                      final display = FileDialogHelper.displayLabelFor(path);
+                      final isSelected =
+                          FileDialogHelper.resolveReadablePath(_fileKeystoreController.text) ==
+                                  path ||
+                              _fileKeystoreController.text == display;
                       return ActionChip(
                         avatar: const Icon(Icons.history_rounded, size: 14),
                         label: Text(
-                          path,
+                          display,
                           style: M3Theme.mono(
                             context,
                             fontSize: 10,
@@ -1155,7 +1177,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                           ),
                         ),
                         backgroundColor: isSelected ? colorScheme.primaryContainer : null,
-                        onPressed: () => setState(() => _fileKeystoreController.text = path),
+                        onPressed: () => setState(() => _fileKeystoreController.text = display),
                       );
                     }).toList(),
                   ),

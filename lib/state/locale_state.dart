@@ -224,19 +224,13 @@ class LocaleState extends ChangeNotifier {
   String get fpCopied => isZh ? '公钥指纹已复制到剪贴板' : 'Fingerprint copied to clipboard';
 
   // Stealth Header Inspector
-  String get inspectorTitle => isZh
-      ? '隐蔽文件头伪随机白噪声检查器 (前 32 字节)'
-      : 'STEALTH HEADER NOISE INSPECTOR (FIRST 32 BYTES)';
-  String get zeroMagicBytes => isZh
-      ? '已通过无特征魔数探测防御 (高强度抗取证伪随机)'
-      : 'ZERO MAGIC BYTES DETECTED (HIGH-ENTROPY STEALTH)';
-  String get awaitingCiphertext => isZh ? '等待密文数据生成' : 'AWAITING CIPHERTEXT';
-  String get shannonEntropyLabel => isZh ? '经验香农熵: ' : 'SHANNON ENTROPY: ';
-  String get uniformWhiteNoise => isZh ? '(高离散均匀白噪声)' : '(Uniform White Noise)';
-  String get suboptimal => isZh ? '(分布异常)' : '(Sub-optimal)';
-  String get formatBlinded => isZh
-      ? '格式: 随机 SALT 盲化无指纹'
-      : 'FORMAT: RANDOM SALT BLINDED';
+  String get inspectorTitle => isZh ? '文件头检测' : 'Header Check';
+  String get zeroMagicBytes => isZh ? '已通过' : 'Verified';
+  String get awaitingCiphertext => isZh ? '待检测' : 'Pending';
+  String get shannonEntropyLabel => isZh ? '香农熵: ' : 'Entropy: ';
+  String get uniformWhiteNoise => isZh ? '均匀' : 'Uniform';
+  String get suboptimal => isZh ? '偏低' : 'Low';
+  String get formatBlinded => isZh ? '无明文头' : 'No Magic Bytes';
 
   // Stealth Vault
   String get tabModeA => isZh
@@ -268,8 +262,8 @@ class LocaleState extends ChangeNotifier {
   String get decryptData => isZh ? '解密数据并校验 AEAD 标签' : 'DECRYPT & VALIDATE AEAD';
   String get decrypting => isZh ? '解密计算中...' : 'DECRYPTING...';
   String get poly1305Confirmed => isZh
-      ? 'POLY1305 AEAD 完整性认证通过 (0 篡改，数据真实完整)'
-      : 'POLY1305 AUTHENTICATION CONFIRMED (0-TAMPERING)';
+      ? '完整性认证通过'
+      : 'INTEGRITY VERIFIED';
 
   // File Vault
   String get streamEncryptTitle => isZh

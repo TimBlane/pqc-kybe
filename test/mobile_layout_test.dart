@@ -6,6 +6,7 @@ import 'package:pqc_kybe/state/identity_state.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/widgets/hex_matrix_display.dart';
 import 'package:pqc_kybe/widgets/lattice_canvas.dart';
+import 'package:pqc_kybe/widgets/stealth_header_inspector.dart';
 
 void main() {
   testWidgets('HexMatrixDisplay renders cleanly at 360px width without overflow', (tester) async {
@@ -91,6 +92,31 @@ void main() {
     expect(en.schemeKeyfileDesc, isNot(contains('Impossible to crack')));
     expect(zh.streamEncryptDesc, isNot(contains('彻底免疫')));
     expect(zh.zeroPlaintextPolicy, isNot(contains('UTF-8')));
+    expect(zh.poly1305Confirmed.toLowerCase(), isNot(contains('poly1305')));
+    expect(en.poly1305Confirmed.toLowerCase(), isNot(contains('poly1305')));
+  });
+
+  testWidgets('StealthHeaderInspector renders cleanly at 360px width without overflow', (tester) async {
+    for (final lang in [AppLanguage.zh, AppLanguage.en]) {
+      final l10n = LocaleState(initialLanguage: lang, persistChanges: false);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: StealthHeaderInspector(
+                  headerBytes: List<int>.generate(32, (i) => (i * 37) & 0xff),
+                  localeState: l10n,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('StealthVaultScreen renders cleanly at 360px width in memory and file modes', (tester) async {

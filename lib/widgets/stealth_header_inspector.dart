@@ -48,24 +48,33 @@ class StealthHeaderInspector extends StatelessWidget {
           children: [
             // Header Row: Title & Badge
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.grain_rounded,
-                      size: 18,
-                      color: hasData ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      title ?? l10n.inspectorTitle,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          Icons.grain_rounded,
+                          size: 18,
+                          color: hasData ? colorScheme.primary : colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          title ?? l10n.inspectorTitle,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
@@ -132,52 +141,58 @@ class StealthHeaderInspector extends StatelessWidget {
             const SizedBox(height: 10),
 
             // Shannon Entropy & Format Info
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      l10n.shannonEntropyLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    Text(
-                      hasData ? '${entropy.toStringAsFixed(3)} / 8.000 bits/byte' : '-- / 8.000 bits/byte',
-                      style: M3Theme.mono(
-                        context,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: hasData
-                            ? (isHighEntropy ? colorScheme.primary : colorScheme.error)
-                            : colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    if (hasData) ...[
-                      const SizedBox(width: 6),
-                      Text(
-                        isHighEntropy ? l10n.uniformWhiteNoise : l10n.suboptimal,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: isHighEntropy ? colorScheme.primary : colorScheme.error,
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: l10n.shannonEntropyLabel,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
-                  ],
-                ),
-                Text(
-                  l10n.formatBlinded,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                        TextSpan(
+                          text: hasData ? '${entropy.toStringAsFixed(2)}/8.0' : '--/8.0',
+                          style: M3Theme.mono(
+                            context,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: hasData
+                                ? (isHighEntropy ? colorScheme.primary : colorScheme.error)
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (hasData)
+                          TextSpan(
+                            text: ' ${isHighEntropy ? l10n.uniformWhiteNoise : l10n.suboptimal}',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                              color: isHighEntropy ? colorScheme.primary : colorScheme.error,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  Text(
+                    l10n.formatBlinded,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                      color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ],
+              ),
             ),
 
             if (hasData && bytes32 != null) ...[

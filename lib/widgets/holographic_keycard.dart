@@ -115,7 +115,7 @@ class HolographicKeycard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     hasId
-                        ? '${l10n.keystoreStorage}: ${identityState.keystorePath ?? "RAM"}'
+                        ? '${l10n.keystoreStorage}: ${FileDialogHelper.displayLabelFor(identityState.keystorePath ?? "RAM")}'
                         : '${l10n.keystoreStorage}: ---',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

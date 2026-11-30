@@ -79,7 +79,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     _forgePathController = TextEditingController();
     final existing = widget.identityState.knownKeystores;
     _loadPathController = TextEditingController(
-      text: existing.isNotEmpty ? existing.first : '',
+      text: existing.isNotEmpty ? FileDialogHelper.displayLabelFor(existing.first) : '',
     );
     _initSession();
   }
@@ -172,8 +172,9 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
     if (picked == null || picked.trim().isEmpty) return;
 
     try {
-      await generateKeyfile(outputPath: picked);
-      await FileDialogHelper.finalizeSavedFile(picked);
+      final writePath = await FileDialogHelper.resolveWritablePath(picked);
+      await generateKeyfile(outputPath: writePath);
+      await FileDialogHelper.finalizeSavedFile(writePath);
       if (!mounted) return;
       setState(() {
         _forgeKeyfilePathController.text = picked;
@@ -217,7 +218,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
         _showToast(l10n.keyfileErrorMessage(kfStatus));
         return;
       }
-      keyfilePath = kfPath;
+      keyfilePath = FileDialogHelper.resolveReadablePath(kfPath);
     }
 
     // Keystore path resolution:
@@ -272,7 +273,8 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
 
   Future<void> _handleLoadKeystore() async {
     final l10n = widget.localeState;
-    final path = _loadPathController.text.trim();
+    final rawPath = _loadPathController.text.trim();
+    final path = FileDialogHelper.resolveReadablePath(rawPath);
     final pw = _loadPasswordController.text;
 
     if (path.isEmpty) {
@@ -296,7 +298,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
         _showToast(l10n.keyfileErrorMessage(kfStatus));
         return;
       }
-      keyfilePath = kfPath;
+      keyfilePath = FileDialogHelper.resolveReadablePath(kfPath);
     }
 
     _loadPasswordController.clear();
@@ -799,11 +801,14 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
                   spacing: 6,
                   runSpacing: 4,
                   children: widget.identityState.knownKeystores.map((path) {
-                    final isSelected = _loadPathController.text == path;
+                    final display = FileDialogHelper.displayLabelFor(path);
+                    final isSelected =
+                        FileDialogHelper.resolveReadablePath(_loadPathController.text) == path ||
+                        _loadPathController.text == display;
                     return ActionChip(
                       avatar: const Icon(Icons.history_rounded, size: 14),
                       label: Text(
-                        path,
+                        display,
                         style: M3Theme.mono(
                           context,
                           fontSize: 11,
@@ -812,7 +817,7 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
                         ),
                       ),
                       backgroundColor: isSelected ? colorScheme.primaryContainer : null,
-                      onPressed: () => setState(() => _loadPathController.text = path),
+                      onPressed: () => setState(() => _loadPathController.text = display),
                     );
                   }).toList(),
                 ),
