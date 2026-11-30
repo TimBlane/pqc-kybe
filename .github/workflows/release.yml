@@ -1,0 +1,287 @@
+name: Build & Release Installers
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version label (without leading v)'
+        required: true
+        default: '1.0.0'
+        type: string
+      build_linux:
+        description: 'Build Linux (.tar.gz & .deb)'
+        required: false
+        default: true
+        type: boolean
+      build_windows:
+        description: 'Build Windows (Setup .exe & portable .zip)'
+        required: false
+        default: true
+        type: boolean
+      build_macos:
+        description: 'Build macOS (.dmg) [uses 10x runner minutes in private repos]'
+        required: false
+        default: true
+        type: boolean
+      build_android:
+        description: 'Build Android (.apk)'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - id: ver
+        shell: bash
+        run: |
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-linux:
+    name: Build Linux (x64)
+    needs: resolve-version
+    if: github.event_name == 'push' || inputs.build_linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev dpkg-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter build linux --release --build-name=${{ needs.resolve-version.outputs.version }}
+
+      - name: Package .tar.gz and .deb
+        env:
+          VERSION: ${{ needs.resolve-version.outputs.version }}
+        run: |
+          mkdir -p dist
+          tar -czf "dist/PQC-Kybe-${VERSION}-linux-x64.tar.gz" -C build/linux/x64/release/bundle .
+
+          DEB_ROOT="dist/deb_pkg"
+          mkdir -p "${DEB_ROOT}/DEBIAN"
+          chmod 0755 "${DEB_ROOT}/DEBIAN"
+          mkdir -p "${DEB_ROOT}/opt/pqc-kybe"
+          mkdir -p "${DEB_ROOT}/usr/local/bin"
+          mkdir -p "${DEB_ROOT}/usr/share/applications"
+          mkdir -p "${DEB_ROOT}/usr/share/icons/hicolor/scalable/apps"
+
+          cp -r build/linux/x64/release/bundle/* "${DEB_ROOT}/opt/pqc-kybe/"
+          ln -s /opt/pqc-kybe/pqc_kybe "${DEB_ROOT}/usr/local/bin/pqc_kybe"
+          cp linux/pqc_kybe.desktop "${DEB_ROOT}/usr/share/applications/pqc_kybe.desktop"
+          cp assets/icons/pqc_kybe_dark.svg "${DEB_ROOT}/usr/share/icons/hicolor/scalable/apps/pqc_kybe.svg"
+
+          for sz in 16 24 32 48 64 128 256 512; do
+            mkdir -p "${DEB_ROOT}/usr/share/icons/hicolor/${sz}x${sz}/apps"
+            cp "assets/icons/sizes/dark/${sz}.png" "${DEB_ROOT}/usr/share/icons/hicolor/${sz}x${sz}/apps/pqc_kybe.png"
+          done
+
+          cat > "${DEB_ROOT}/DEBIAN/control" <<EOF
+          Package: pqc-kybe
+          Version: ${VERSION}
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: TimBlane <https://github.com/TimBlane/pqc-kybe>
+          Depends: libgtk-3-0, libstdc++6
+          Description: PQC-Kybe Physical-Entropy Hybrid Post-Quantum Encryption Suite
+           ML-KEM-1024 + X25519 hybrid post-quantum encryption and Argon2id keystore desktop app.
+          EOF
+
+          dpkg-deb --build "${DEB_ROOT}" "dist/pqc-kybe_${VERSION}_amd64.deb"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-linux
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+
+  build-windows:
+    name: Build Windows (x64)
+    needs: resolve-version
+    if: github.event_name == 'push' || inputs.build_windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter build windows --release --build-name=${{ needs.resolve-version.outputs.version }}
+
+      - name: Package portable .zip and Inno Setup .exe
+        env:
+          VERSION: ${{ needs.resolve-version.outputs.version }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "dist\PQC-Kybe-$env:VERSION-windows-x64-portable.zip" -Force
+
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DAppVersion=$env:VERSION" "windows\installer.iss"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+
+  build-macos:
+    name: Build macOS (Universal DMG)
+    needs: resolve-version
+    if: github.event_name == 'push' || inputs.build_macos
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter build macos --release --build-name=${{ needs.resolve-version.outputs.version }}
+
+      - name: Package .dmg
+        env:
+          VERSION: ${{ needs.resolve-version.outputs.version }}
+        run: |
+          mkdir -p dist dmg_stage
+          cp -R build/macos/Build/Products/Release/pqc_kybe.app dmg_stage/PQC-Kybe.app
+          ln -s /Applications dmg_stage/Applications
+          hdiutil create -volname "PQC-Kybe" -srcfolder dmg_stage -ov -format UDZO "dist/PQC-Kybe-${VERSION}-macos.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos
+          path: dist/*.dmg
+
+  build-android:
+    name: Build Android (APK)
+    needs: resolve-version
+    if: github.event_name == 'push' || inputs.build_android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Configure optional release keystore from secrets
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/release-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=release-keystore.jks
+          EOF
+
+      - run: flutter pub get
+      - run: flutter build apk --release --build-name=${{ needs.resolve-version.outputs.version }}
+
+      - name: Rename APK artifact
+        env:
+          VERSION: ${{ needs.resolve-version.outputs.version }}
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/PQC-Kybe-${VERSION}-android-universal.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-android
+          path: dist/*.apk
+
+  release:
+    name: Publish GitHub Release
+    needs: [resolve-version, build-linux, build-windows, build-macos, build-android]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-macos.result == 'success' || needs.build-android.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: artifacts/*

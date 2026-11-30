@@ -139,8 +139,9 @@ flutter build linux --debug
 
 ## 平台支持现状
 
-- **Linux 桌面端**：已支持并持续验证（含 WSL2 + WSLg 环境）。
-- **Windows / macOS / Android / iOS**：本仓库尚未生成对应平台的 runner 目录。
+- **Linux 桌面端**：已支持并持续验证（含 WSL2 + WSLg 环境），支持打包 `.tar.gz` 与 `.deb`。
+- **Windows / macOS / Android**：已配置对应平台 Runner 工程与 GitHub Actions 自动打包流程（`.exe` 安装向导 / `.zip`、`.dmg`、`.apk`），全平台统一应用标识为 `io.github.timblane.pqckybe`。
+- **iOS**：暂未生成对应平台的 Runner 目录。
 
 ---
 

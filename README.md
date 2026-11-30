@@ -139,8 +139,9 @@ flutter build linux --debug
 
 ## Platform Support
 
-- **Linux Desktop**: Supported and actively tested (including WSL2 + WSLg).
-- **Windows / macOS / Android / iOS**: Platform runner directories are not yet scaffolded in this repository.
+- **Linux Desktop**: Supported and actively tested (including WSL2 + WSLg); packaged as `.tar.gz` and `.deb`.
+- **Windows / macOS / Android**: Runner projects and GitHub Actions release packaging are configured (`.exe` installer / `.zip`, `.dmg`, `.apk`) with unified application ID `io.github.timblane.pqckybe`.
+- **iOS**: Runner directory is not yet scaffolded.
 
 ---
 

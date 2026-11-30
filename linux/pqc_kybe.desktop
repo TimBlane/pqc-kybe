@@ -7,4 +7,4 @@ Icon=pqc_kybe
 Terminal=false
 Type=Application
 Categories=Security;Utility;
-StartupWMClass=com.example.pqc_kybe
+StartupWMClass=io.github.timblane.pqckybe

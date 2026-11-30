@@ -61,18 +61,38 @@ class FileDialogHelper {
     return file?.path;
   }
 
+  static Future<String?> _pickSavePath({
+    required List<XTypeGroup> acceptedTypeGroups,
+    String? initialDirectory,
+    required String suggestedName,
+  }) async {
+    try {
+      final loc = await getSaveLocation(
+        acceptedTypeGroups: acceptedTypeGroups,
+        initialDirectory: initialDirectory,
+        suggestedName: suggestedName,
+      );
+      return loc?.path;
+    } on UnimplementedError {
+      // Android's file_selector implementation provides getDirectoryPath rather than getSaveLocation.
+      final dir = await getDirectoryPath(initialDirectory: initialDirectory);
+      if (dir == null || dir.trim().isEmpty) return null;
+      return '$dir${Platform.pathSeparator}$suggestedName';
+    }
+  }
+
   /// Opens native OS save dialog to choose save path for a `.kybe` keystore.
   static Future<String?> pickKeystoreSave({
     String? currentPath,
     required String suggestedName,
   }) async {
-    final loc = await getSaveLocation(
+    final path = await _pickSavePath(
       acceptedTypeGroups: const <XTypeGroup>[kybeGroup, allFilesGroup],
       initialDirectory: _parentDirIfExists(currentPath),
       suggestedName: _basenameOrDefault(currentPath, suggestedName),
     );
-    if (loc == null) return null;
-    final p = loc.path.trim();
+    if (path == null) return null;
+    final p = path.trim();
     if (p.isEmpty) return null;
     return p.endsWith('.kybe') ? p : '$p.kybe';
   }
@@ -91,13 +111,13 @@ class FileDialogHelper {
     String? currentPath,
     required String suggestedName,
   }) async {
-    final loc = await getSaveLocation(
+    final path = await _pickSavePath(
       acceptedTypeGroups: const <XTypeGroup>[keyfileGroup],
       initialDirectory: _parentDirIfExists(currentPath),
       suggestedName: _basenameOrDefault(currentPath, suggestedName),
     );
-    if (loc == null) return null;
-    final p = loc.path.trim();
+    if (path == null) return null;
+    final p = path.trim();
     if (p.isEmpty) return null;
     return p.toLowerCase().endsWith('.key') ? p : '$p.key';
   }
@@ -144,12 +164,11 @@ class FileDialogHelper {
     String? currentPath,
     required String suggestedName,
   }) async {
-    final loc = await getSaveLocation(
+    return _pickSavePath(
       acceptedTypeGroups: const <XTypeGroup>[stealthDatGroup, allFilesGroup],
       initialDirectory: _parentDirIfExists(currentPath),
       suggestedName: _basenameOrDefault(currentPath, suggestedName),
     );
-    return loc?.path;
   }
 
   /// Opens native OS save dialog for restored decrypted output file.
@@ -157,11 +176,10 @@ class FileDialogHelper {
     String? currentPath,
     required String suggestedName,
   }) async {
-    final loc = await getSaveLocation(
+    return _pickSavePath(
       acceptedTypeGroups: const <XTypeGroup>[allFilesGroup],
       initialDirectory: _parentDirIfExists(currentPath),
       suggestedName: _basenameOrDefault(currentPath, suggestedName),
     );
-    return loc?.path;
   }
 }

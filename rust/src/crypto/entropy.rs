@@ -41,30 +41,63 @@ impl std::error::Error for EntropyError {}
 /// - 64 bytes for ML-KEM-1024 (d: 32 bytes, z: 32 bytes)
 /// - 32 bytes for X25519 secret key
 ///
-/// Protected in RAM via `libc::mlock` (with soft fallback on rlimit error)
-/// and deterministically zeroed out on Drop.
-#[derive(Zeroize)]
+/// Protected in RAM via `libc::mlock` on Unix or `VirtualLock` on Windows
+/// (with soft fallback on OS rlimit/quota errors) and deterministically zeroed on Drop.
 pub struct LockedSeed {
-    seed: [u8; 96],
-    #[zeroize(skip)]
+    seed: Box<[u8; 96]>,
     is_mlocked: bool,
 }
 
-impl LockedSeed {
-    /// Creates a new `LockedSeed` and attempts to lock the memory page in RAM.
-    pub fn new(mut bytes: [u8; 96]) -> Self {
-        let ptr = bytes.as_mut_ptr() as *const libc::c_void;
-        let len = bytes.len();
+#[cfg(windows)]
+extern "system" {
+    fn VirtualLock(lpAddress: *const core::ffi::c_void, dwSize: usize) -> i32;
+    fn VirtualUnlock(lpAddress: *const core::ffi::c_void, dwSize: usize) -> i32;
+}
 
-        let is_mlocked = unsafe {
-            let res = libc::mlock(ptr, len);
-            res == 0
-        };
+unsafe fn lock_memory(ptr: *const u8, len: usize) -> bool {
+    #[cfg(unix)]
+    {
+        unsafe { libc::mlock(ptr as *const libc::c_void, len) == 0 }
+    }
+    #[cfg(windows)]
+    {
+        unsafe { VirtualLock(ptr as *const core::ffi::c_void, len) != 0 }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (ptr, len);
+        false
+    }
+}
 
-        Self {
-            seed: bytes,
-            is_mlocked,
+unsafe fn unlock_memory(ptr: *const u8, len: usize) {
+    #[cfg(unix)]
+    {
+        unsafe {
+            libc::munlock(ptr as *const libc::c_void, len);
         }
+    }
+    #[cfg(windows)]
+    {
+        unsafe {
+            VirtualUnlock(ptr as *const core::ffi::c_void, len);
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (ptr, len);
+    }
+}
+
+impl LockedSeed {
+    /// Creates a new `LockedSeed` and attempts to lock the heap memory page in RAM.
+    pub fn new(mut bytes: [u8; 96]) -> Self {
+        let seed = Box::new(bytes);
+        bytes.zeroize();
+
+        let is_mlocked = unsafe { lock_memory(seed.as_ptr(), seed.len()) };
+
+        Self { seed, is_mlocked }
     }
 
     /// 32-byte seed `d` for ML-KEM-1024 deterministic keygen.
@@ -104,7 +137,7 @@ impl Drop for LockedSeed {
         self.seed.zeroize();
         if self.is_mlocked {
             unsafe {
-                libc::munlock(self.seed.as_ptr() as *const libc::c_void, self.seed.len());
+                unlock_memory(self.seed.as_ptr(), self.seed.len());
             }
         }
     }
