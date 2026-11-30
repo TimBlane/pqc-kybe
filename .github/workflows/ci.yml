@@ -22,7 +22,7 @@ jobs:
     name: Analyze & Test (Linux 1x)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Linux desktop dependencies
         run: |
@@ -41,6 +41,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.47.9'
           cache: true
 
       - name: Install Dart dependencies
