@@ -15,7 +15,7 @@
 [![Flutter](https://img.shields.io/badge/Flutter-Desktop%20(Linux)-02569B?logo=flutter&logoColor=white)](#building--running-linux)
 [![Rust](https://img.shields.io/badge/Core-Pure%20Rust%202021-DEA584?logo=rust&logoColor=black)](#tech-stack)
 [![PQC](https://img.shields.io/badge/KEM-ML--KEM--1024%20%2B%20X25519-006A60)](#cryptographic-design)
-[![License](https://img.shields.io/badge/License-TBD-lightgrey)](#license)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
 </div>
 
@@ -146,4 +146,4 @@ flutter build linux --debug
 
 ## License
 
-No `LICENSE` file is currently included in this repository (`publish_to: 'none'`). Before making the repository public, choose and add an appropriate open-source license file (e.g. `MIT` or `Apache-2.0`).
+Licensed under the [Apache License, Version 2.0](LICENSE).

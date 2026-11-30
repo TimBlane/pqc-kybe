@@ -15,7 +15,7 @@
 [![Flutter](https://img.shields.io/badge/Flutter-Desktop%20(Linux)-02569B?logo=flutter&logoColor=white)](#构建与运行linux)
 [![Rust](https://img.shields.io/badge/Core-Pure%20Rust%202021-DEA584?logo=rust&logoColor=black)](#技术栈)
 [![PQC](https://img.shields.io/badge/KEM-ML--KEM--1024%20%2B%20X25519-006A60)](#密码学设计)
-[![License](https://img.shields.io/badge/License-TBD-lightgrey)](#开源协议)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
 </div>
 
@@ -146,4 +146,4 @@ flutter build linux --debug
 
 ## 开源协议
 
-当前仓库暂未包含 `LICENSE` 文件（`publish_to: 'none'`）。在将仓库设为公开（Public）前，请先选择并添加合适的开源协议文件（例如 `MIT` 或 `Apache-2.0`）。
+本项目采用 [Apache License 2.0](LICENSE) 协议开源。
