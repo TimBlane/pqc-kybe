@@ -730,3 +730,68 @@ fn test_keyfile_workflow_multi_keystore_and_entropy_preservation() {
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn test_high_refresh_and_polling_rates_do_not_inflate_entropy() {
+    fn simulate_4s_curve(hz: u64) -> (f64, [u8; 32], usize) {
+        let mut pool = EntropyPool::with_default_target();
+        let total_us: u64 = 4_000_000;
+        let base_dt = 1_000_000 / hz;
+        let mut t = 1_000_000u64;
+        let mut i = 0u64;
+
+        while (t - 1_000_000) < total_us {
+            let phase = ((t - 1_000_000) as f64) / 1_000_000.0;
+            // Smooth human-like Lissajous / figure-8 motion across ~200px canvas
+            let x = 180.0 + 110.0 * (phase * 4.3).sin() + 30.0 * (phase * 9.7).cos();
+            let y = 180.0 + 95.0 * (phase * 5.9).cos() + 25.0 * (phase * 11.3).sin();
+            let jitter = ((i * 7919) % 500) as u64;
+            t += base_dt + jitter;
+            pool.push_event(x, y, t, 0.8, 0.0, 0.0, 0.0);
+            i += 1;
+        }
+        (pool.accumulated_bits(), pool.visual_digest(), pool.total_events())
+    }
+
+    let (bits_60, digest_60, count_60) = simulate_4s_curve(60);
+    let (bits_120, digest_120, count_120) = simulate_4s_curve(120);
+    let (bits_240, _, _) = simulate_4s_curve(240);
+    let (bits_1000, digest_1000, count_1000) = simulate_4s_curve(1000);
+
+    // Rate ceiling & smooth usability floor: 4s smooth curve stays in ~110..230 bits (~28..56 bits/s)
+    assert!(bits_60 <= 230.0 && bits_60 >= 110.0, "60Hz bits out of range: {bits_60:.2}");
+    assert!(bits_120 <= 230.0 && bits_120 >= 110.0, "120Hz bits out of range: {bits_120:.2}");
+    assert!(bits_240 <= 230.0 && bits_240 >= 110.0, "240Hz bits out of range: {bits_240:.2}");
+    assert!(bits_1000 <= 230.0 && bits_1000 >= 110.0, "1000Hz bits out of range: {bits_1000:.2}");
+
+    // High refresh rates must NOT complete 512 bits in 4 seconds or inflate >35% over 60Hz
+    assert!(bits_120 < 512.0 && bits_240 < 512.0 && bits_1000 < 512.0);
+    let ratio_1000_vs_60 = bits_1000 / bits_60;
+    assert!(
+        ratio_1000_vs_60 < 1.35 && ratio_1000_vs_60 > 0.70,
+        "1000Hz vs 60Hz divergence too large: 60Hz={bits_60:.2}, 1000Hz={bits_1000:.2} (ratio={ratio_1000_vs_60:.2})"
+    );
+
+    // Raw events are still absorbed into the Shake256 sponge at full rate
+    assert!(count_1000 > count_120 && count_120 > count_60);
+    assert_ne!(digest_60, digest_120);
+    assert_ne!(digest_120, digest_1000);
+}
+
+#[test]
+fn test_subpixel_jitter_at_high_refresh_does_not_bypass_gate() {
+    let mut pool = EntropyPool::with_default_target();
+    let mut t = 1_000_000u64;
+    // Simulate 240Hz tiny 1px straight-ish pixel jitter over 3 seconds
+    for i in 0..720 {
+        t += 4_166;
+        let x = 100.0 + (i % 3) as f64;
+        let y = 100.0 + ((i + 1) % 3) as f64;
+        pool.push_event(x, y, t, 1.0, 0.0, 0.0, 0.0);
+    }
+    assert!(
+        pool.accumulated_bits() < 2.0,
+        "Sub-4px high-refresh quantization jitter should yield < 2 bits, got {:.2}",
+        pool.accumulated_bits()
+    );
+}

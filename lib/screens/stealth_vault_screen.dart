@@ -34,9 +34,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
   VaultMode _activeMode = VaultMode.memoryText;
 
   // Mode A: Text State
-  final _msgPlaintextController = TextEditingController(
-    text: 'Confidential Post-Quantum Payload: Target coordinates 48.8584° N, 2.2945° E.',
-  );
+  final _msgPlaintextController = TextEditingController();
   final _msgRecipientPkController = TextEditingController();
   final _msgCiphertextController = TextEditingController();
   final _msgDecryptKeystoreController = TextEditingController();
@@ -687,6 +685,12 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                   decoration: InputDecoration(
                     labelText: l10n.plaintextLabel,
                     hintText: l10n.plaintextHint,
+                    suffixIcon: plaintext.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () => setState(() => _msgPlaintextController.clear()),
+                          )
+                        : null,
                   ),
                 ),
                 const SizedBox(height: 12),

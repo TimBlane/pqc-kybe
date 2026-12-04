@@ -7,6 +7,7 @@ import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/theme/m3_theme.dart';
 import 'package:pqc_kybe/theme/theme_controller.dart';
 import 'package:pqc_kybe/widgets/pqc_kybe_logo.dart';
+import 'package:pqc_kybe/widgets/unlock_keystore_dialog.dart';
 
 class HomeScreen extends StatefulWidget {
   final IdentityState identityState;
@@ -360,13 +361,13 @@ class _HomeScreenState extends State<HomeScreen> {
             // Theme Mode Toggle
             if (widget.themeController != null)
               IconButton(
-                tooltip: 'Theme: ${widget.themeController!.themeMode.name}',
+                tooltip: '${l10n.themeModeSection}: ${_themeModeLabel(l10n, widget.themeController!.themeMode)}',
                 icon: Icon(_getThemeIcon(widget.themeController!.themeMode)),
                 onPressed: () => widget.themeController!.cycleThemeMode(),
               ),
             // Seed Color Picker Popup
             if (widget.themeController != null)
-              _buildSeedColorButton(context, colorScheme),
+              _buildSeedColorButton(context, l10n, colorScheme),
             const SizedBox(height: 4),
             // Language Toggle Pill
             _buildRailLanguageToggle(l10n, colorScheme),
@@ -388,10 +389,94 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Widget _buildSeedColorButton(BuildContext context, ColorScheme colorScheme) {
+  String _themeModeLabel(LocaleState l10n, ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.system:
+        return l10n.themeModeSystem;
+      case ThemeMode.light:
+        return l10n.themeModeLight;
+      case ThemeMode.dark:
+        return l10n.themeModeDark;
+    }
+  }
+
+  PopupMenuItem<Object> _buildThemeModeMenuItem(
+    ThemeMode mode,
+    ThemeController controller,
+    LocaleState l10n,
+    ColorScheme colorScheme,
+  ) {
+    final isSelected = controller.themeMode == mode;
+    return PopupMenuItem<Object>(
+      value: mode,
+      child: Row(
+        children: [
+          Icon(
+            _getThemeIcon(mode),
+            size: 18,
+            color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 12),
+          Text(
+            _themeModeLabel(l10n, mode),
+            style: TextStyle(
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              color: isSelected ? colorScheme.primary : null,
+            ),
+          ),
+          if (isSelected) ...[
+            const Spacer(),
+            Icon(Icons.check_rounded, size: 16, color: colorScheme.primary),
+          ],
+        ],
+      ),
+    );
+  }
+
+  PopupMenuItem<T> _buildSeedColorMenuItem<T extends Object>(
+    SeedColorPreset preset,
+    ThemeController controller,
+    LocaleState l10n,
+    ColorScheme colorScheme,
+  ) {
+    final isSelected = controller.currentSeed == preset;
+    return PopupMenuItem<T>(
+      value: preset as T,
+      child: Row(
+        children: [
+          Container(
+            width: 16,
+            height: 16,
+            decoration: BoxDecoration(
+              color: preset.color,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            preset.label(l10n.isZh),
+            style: TextStyle(
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              color: isSelected ? colorScheme.primary : null,
+            ),
+          ),
+          if (isSelected) ...[
+            const Spacer(),
+            Icon(Icons.check_rounded, size: 16, color: colorScheme.primary),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSeedColorButton(
+    BuildContext context,
+    LocaleState l10n,
+    ColorScheme colorScheme,
+  ) {
     final controller = widget.themeController!;
     return PopupMenuButton<SeedColorPreset>(
-      tooltip: 'Theme Seed Color',
+      tooltip: l10n.themeColorSection,
       icon: Container(
         width: 22,
         height: 22,
@@ -402,38 +487,62 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       onSelected: (preset) => controller.setSeedPreset(preset),
-      itemBuilder: (ctx) {
-        return SeedColorPreset.values.map((preset) {
-          final isSelected = controller.currentSeed == preset;
-          return PopupMenuItem<SeedColorPreset>(
-            value: preset,
-            child: Row(
-              children: [
-                Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: preset.color,
-                    shape: BoxShape.circle,
-                  ),
+      itemBuilder: (ctx) => SeedColorPreset.values
+          .map((preset) => _buildSeedColorMenuItem<SeedColorPreset>(
+                preset,
+                controller,
+                l10n,
+                colorScheme,
+              ))
+          .toList(),
+    );
+  }
+
+  Widget _buildMobileAppearanceButton(
+    BuildContext context,
+    LocaleState l10n,
+    ColorScheme colorScheme,
+  ) {
+    final controller = widget.themeController!;
+    return PopupMenuButton<Object>(
+      tooltip: l10n.appearanceSettings,
+      padding: EdgeInsets.zero,
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(_getThemeIcon(controller.themeMode)),
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: controller.seedColor,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: colorScheme.surface,
+                  width: 1.5,
                 ),
-                const SizedBox(width: 12),
-                Text(
-                  preset.label(widget.localeState.isZh),
-                  style: TextStyle(
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                    color: isSelected ? colorScheme.primary : null,
-                  ),
-                ),
-                if (isSelected) ...[
-                  const Spacer(),
-                  Icon(Icons.check_rounded, size: 16, color: colorScheme.primary),
-                ],
-              ],
+              ),
             ),
-          );
-        }).toList();
+          ),
+        ],
+      ),
+      onSelected: (value) {
+        if (value is ThemeMode) {
+          controller.setThemeMode(value);
+        } else if (value is SeedColorPreset) {
+          controller.setSeedPreset(value);
+        }
       },
+      itemBuilder: (ctx) => <PopupMenuEntry<Object>>[
+        for (final mode in ThemeMode.values)
+          _buildThemeModeMenuItem(mode, controller, l10n, colorScheme),
+        const PopupMenuDivider(),
+        for (final preset in SeedColorPreset.values)
+          _buildSeedColorMenuItem<Object>(preset, controller, l10n, colorScheme),
+      ],
     );
   }
 
@@ -536,7 +645,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? colorScheme.primary.withValues(alpha: 0.3)
                       : colorScheme.outlineVariant.withValues(alpha: 0.5),
                 ),
-                onPressed: hasId ? () => _showFingerprintDetails(context) : null,
+                onPressed: hasId
+                    ? () => _showFingerprintDetails(context)
+                    : () => showUnlockKeystoreDialog(
+                          context,
+                          identityState: widget.identityState,
+                          localeState: widget.localeState,
+                        ),
               ),
               if (hasId) ...[
                 const SizedBox(width: 8),
@@ -606,7 +721,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: hasId ? colorScheme.primary : colorScheme.onSurfaceVariant,
                   ),
                 ),
-                onPressed: hasId ? () => _showFingerprintDetails(context) : null,
+                onPressed: hasId
+                    ? () => _showFingerprintDetails(context)
+                    : () => showUnlockKeystoreDialog(
+                          context,
+                          identityState: widget.identityState,
+                          localeState: widget.localeState,
+                        ),
               ),
             ),
           ),
@@ -621,11 +742,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Text(l10n.isZh ? 'EN' : '中文', style: const TextStyle(fontWeight: FontWeight.bold)),
           ),
           if (widget.themeController != null)
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              icon: Icon(_getThemeIcon(widget.themeController!.themeMode)),
-              onPressed: () => widget.themeController!.cycleThemeMode(),
-            ),
+            _buildMobileAppearanceButton(context, l10n, colorScheme),
         ],
       ),
     );

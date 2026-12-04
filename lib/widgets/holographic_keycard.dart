@@ -5,6 +5,7 @@ import 'package:pqc_kybe/services/file_dialog_helper.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
 import 'package:pqc_kybe/theme/m3_theme.dart';
+import 'package:pqc_kybe/widgets/unlock_keystore_dialog.dart';
 
 class HolographicKeycard extends StatelessWidget {
   final IdentityState identityState;
@@ -237,7 +238,12 @@ class HolographicKeycard extends StatelessWidget {
                 ] else ...[
                   Expanded(
                     child: FilledButton.tonalIcon(
-                      onPressed: onLoadKeystore,
+                      onPressed: onLoadKeystore ??
+                          () => showUnlockKeystoreDialog(
+                                context,
+                                identityState: identityState,
+                                localeState: localeState,
+                              ),
                       icon: const Icon(Icons.file_open_rounded, size: 16),
                       label: Text(l10n.unlockExistingKeystore),
                     ),

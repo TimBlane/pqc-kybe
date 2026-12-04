@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pqc_kybe/services/app_preferences.dart';
 import 'package:pqc_kybe/services/file_dialog_helper.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
+import 'package:pqc_kybe/theme/theme_controller.dart';
 
 void main() {
   late Directory tempDir;
@@ -76,6 +78,37 @@ void main() {
       );
       final afterToggleLaunch = LocaleState();
       expect(afterToggleLaunch.language, AppLanguage.zh);
+    });
+  });
+
+  group('ThemeController & AppPreferences persistence', () {
+    test('defaults to ThemeMode.system and quantumTeal on first launch and persists updates', () {
+      final firstLaunch = ThemeController();
+      expect(firstLaunch.themeMode, ThemeMode.system);
+      expect(firstLaunch.currentSeed, SeedColorPreset.quantumTeal);
+
+      firstLaunch.setThemeMode(ThemeMode.dark);
+      firstLaunch.setSeedPreset(SeedColorPreset.amethystGrid);
+
+      // Simulate fresh app restart reading from the same config directory.
+      AppPreferences.instance.configureForTest(
+        configDir: tempDir.path,
+        systemLang: 'en',
+      );
+      final relaunched = ThemeController();
+      expect(relaunched.themeMode, ThemeMode.dark);
+      expect(relaunched.currentSeed, SeedColorPreset.amethystGrid);
+
+      relaunched.cycleThemeMode();
+      expect(relaunched.themeMode, ThemeMode.system);
+
+      AppPreferences.instance.configureForTest(
+        configDir: tempDir.path,
+        systemLang: 'en',
+      );
+      final afterCycle = ThemeController();
+      expect(afterCycle.themeMode, ThemeMode.system);
+      expect(afterCycle.currentSeed, SeedColorPreset.amethystGrid);
     });
   });
 

@@ -46,6 +46,10 @@ class LatticeEntropyCanvas extends StatefulWidget {
 
 class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
     with SingleTickerProviderStateMixin {
+  static const int _minFfiIntervalUs = 20000;
+  static const int _idleFfiFallbackUs = 100000;
+  static const double _minFfiDistPx = 4.0;
+
   final Stopwatch _stopwatch = Stopwatch()..start();
   late final AnimationController _ticker;
 
@@ -54,6 +58,9 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
   final List<double> _deltaHistory = List.filled(50, 0.0, growable: true);
 
   Offset? _pointerPos;
+  Offset? _lastFfiPos;
+  int _lastPhysicsUs = 0;
+  int _lastFfiPushUs = 0;
   double _lastBits = 0.0;
   double _currentDelta = 0.0;
   bool _isLowEntropyMotion = false;
@@ -79,18 +86,24 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
 
   void _updatePhysics() {
     final now = _stopwatch.elapsedMicroseconds;
+    final dtSec = _lastPhysicsUs == 0
+        ? (1.0 / 60.0)
+        : ((now - _lastPhysicsUs) / 1000000.0).clamp(0.0, 0.05);
+    _lastPhysicsUs = now;
+    final frameScale = dtSec * 60.0;
 
     // Decay trail points (600ms)
     _points.removeWhere((p) => (now - p.timestampUs) > 600000);
 
-    // Update spark particles
+    // Update spark particles using real elapsed dt so 60Hz and 120Hz+ match pacing
+    final drag = pow(0.92, frameScale).toDouble();
     for (int i = _sparks.length - 1; i >= 0; i--) {
       final s = _sparks[i];
-      s.life -= 0.04;
-      s.x += s.vx;
-      s.y += s.vy;
-      s.vx *= 0.92;
-      s.vy *= 0.92;
+      s.life -= 0.04 * frameScale;
+      s.x += s.vx * frameScale;
+      s.y += s.vy * frameScale;
+      s.vx *= drag;
+      s.vy *= drag;
       if (s.life <= 0) {
         _sparks.removeAt(i);
       }
@@ -129,6 +142,19 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
 
     _points.add(_TrailPoint(position: pos, timestampUs: now));
 
+    final elapsedSinceFfi = now - _lastFfiPushUs;
+    final distSinceFfi = _lastFfiPos == null ? double.infinity : (pos - _lastFfiPos!).distance;
+    final shouldPushFfi = event is PointerDownEvent ||
+        _lastFfiPushUs == 0 ||
+        (elapsedSinceFfi >= _minFfiIntervalUs &&
+            (distSinceFfi >= _minFfiDistPx || elapsedSinceFfi >= _idleFfiFallbackUs));
+    if (!shouldPushFfi) {
+      return;
+    }
+
+    _lastFfiPushUs = now;
+    _lastFfiPos = pos;
+
     final pressure = event.pressure.clamp(0.0, 1.0);
     try {
       final status = pushPhysicalEvent(
@@ -142,6 +168,9 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
       );
 
       _eventCount++;
+      if (status.accumulatedBits < _lastBits) {
+        _lastBits = 0.0;
+      }
       final delta = status.accumulatedBits - _lastBits;
       _lastBits = status.accumulatedBits;
 
@@ -162,7 +191,7 @@ class _LatticeEntropyCanvasState extends State<LatticeEntropyCanvas>
       if (_deltaHistory.length >= 50) _deltaHistory.removeAt(0);
       _deltaHistory.add(_currentDelta);
 
-      // Warning when delta bits is very low (<0.01) over consecutive events
+      // Warning when delta bits is very low (<0.012) over consecutive scored events
       if (_eventCount % 4 == 0) {
         final recentAvg = _deltaHistory.sublist(max(0, _deltaHistory.length - 12)).reduce((a, b) => a + b) / 12;
         _isLowEntropyMotion = recentAvg < 0.012 && !widget.isReady;

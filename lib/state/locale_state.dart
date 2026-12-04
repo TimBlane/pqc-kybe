@@ -51,8 +51,8 @@ class LocaleState extends ChangeNotifier {
   String get appSubtitle => isZh
       ? '后量子密码学工作台'
       : 'Post-Quantum Cryptographic Workstation';
-  String get tabEntropy => isZh ? '物理熵池与身份锻造' : 'ENTROPY & FORGE';
-  String get tabVault => isZh ? '隐蔽容器工作台' : 'STEALTH VAULT';
+  String get tabEntropy => isZh ? '密钥生成' : 'GENERATE KEY';
+  String get tabVault => isZh ? '加密与解密' : 'ENCRYPT & DECRYPT';
   String get noIdentityMounted => isZh ? '未加载后量子身份' : 'NO IDENTITY MOUNTED';
   String get locked => isZh ? '已锁定' : 'LOCKED';
 
@@ -76,8 +76,8 @@ class LocaleState extends ChangeNotifier {
 
   // Entropy Screen
   String get entropyScreenTitle => isZh
-      ? '物理熵池与身份锻造台'
-      : 'PHYSICAL ENTROPY SPONGE & FORGE';
+      ? '物理熵收集与密钥生成'
+      : 'PHYSICAL ENTROPY & KEY GENERATION';
   String get entropyScreenSubtitle => isZh
       ? '微秒级高频差分采样 (Shake256 海绵模型)'
       : 'Microsecond Differential Sampling (Shake256 Sponge)';
@@ -107,15 +107,15 @@ class LocaleState extends ChangeNotifier {
       ? '物理熵累积充足 (≥ 512 比特)'
       : 'SUFFICIENT ENTROPY ACCUMULATED (≥ 512 BITS)';
   String get readyToForgeDesc => isZh
-      ? '物理熵海绵已饱和。强制混入 64 字节系统 OsRng 随机熵并挤出确定性安全种子，以铸造后量子混合身份。'
-      : 'The physical entropy sponge is saturated. Squeeze deterministic seed with OsRng injection to forge your ML-KEM-1024 + X25519 identity.';
-  String get forgeIdentity => isZh ? '锻造后量子身份' : 'FORGE IDENTITY';
-  String get forging => isZh ? '铸造中...' : 'FORGING...';
+      ? '物理熵收集完成，结合系统随机源生成后量子混合密钥。'
+      : 'Entropy ready. Combine with system randomness to generate your ML-KEM-1024 + X25519 keystore.';
+  String get forgeIdentity => isZh ? '生成密钥库' : 'GENERATE KEYSTORE';
+  String get forging => isZh ? '生成中...' : 'GENERATING...';
 
   // Forge Dialog
   String get forgeDialogTitle => isZh
-      ? '锻造后量子混合身份'
-      : 'FORGE POST-QUANTUM IDENTITY';
+      ? '生成后量子密钥库'
+      : 'GENERATE POST-QUANTUM KEYSTORE';
   String get forgeDialogSub => isZh
       ? 'ML-KEM-1024 + X25519 密钥库封装'
       : 'ML-KEM-1024 + X25519 Keystore Envelope';
@@ -142,15 +142,12 @@ class LocaleState extends ChangeNotifier {
       : 'Generate or select an app-generated 32-byte .key file';
   String get masterPassword => isZh ? '主保护口令' : 'Master Protection Password';
   String get confirmPassword => isZh ? '确认口令' : 'Confirm Password';
-  String get zeroPlaintextPolicy => isZh
-      ? '零明文留存规范：口令以字节形式交由底层处理，用后立即从内存中清除。'
-      : 'Zero-Plaintext Policy: Passwords are passed as raw bytes and cleared from memory immediately after use.';
   String get cancel => isZh ? '取消' : 'CANCEL';
   String get passwordsDoNotMatch => isZh ? '两次输入的口令不一致' : 'Passwords do not match';
   String get passwordEmpty => isZh ? '口令不能为空' : 'Password cannot be empty';
   String get specifyKeystorePath => isZh ? '请先选择密钥库文件或保存路径' : 'Please select a keystore file or save path';
   String get keystoreNotFound => isZh ? '选择的密钥库文件不存在，请重新选择' : 'Selected keystore file does not exist';
-  String get identityForgedSuccess => isZh ? '后量子身份铸造成功' : 'IDENTITY FORGED SUCCESSFULLY';
+  String get identityForgedSuccess => isZh ? '后量子密钥库已生成' : 'KEYSTORE GENERATED SUCCESSFULLY';
 
   // Protection Schemes & Keyfile
   String get schemeLabel => isZh ? '安全保护方案' : 'PROTECTION SCHEME';
@@ -233,19 +230,15 @@ class LocaleState extends ChangeNotifier {
   String get formatBlinded => isZh ? '无明文头' : 'No Magic Bytes';
 
   // Stealth Vault
-  String get tabModeA => isZh
-      ? '模式 A: 即时内存文本加解密'
-      : 'MODE A: INSTANT MEMORY / TEXT VAULT';
-  String get tabModeB => isZh
-      ? '模式 B: 流式分块文件容器'
-      : 'MODE B: STREAM CHUNKED FILE VAULT';
+  String get tabModeA => isZh ? '文字加解密' : 'TEXT';
+  String get tabModeB => isZh ? '文件加解密' : 'FILE';
   String get hybridKemEncryptTitle => isZh
       ? '后量子混合 KEM 加密 (X25519 + ML-KEM-1024)'
       : 'HYBRID KEM ENCRYPTION';
   String get charsLabel => isZh ? '字符 /' : 'chars /';
   String get bytesLabel => isZh ? '字节' : 'bytes';
   String get plaintextLabel => isZh ? '机密明文载荷' : 'Plaintext Secret Payload';
-  String get plaintextHint => isZh ? '输入需要加密保护的机密明文...' : 'Enter secret text to seal...';
+  String get plaintextHint => isZh ? '输入需要加密的文字内容...' : 'Enter text to encrypt...';
   String get recipientPkLabel => isZh
       ? '接收方混合公钥 (1600 字节 Hex)'
       : 'Recipient Hybrid Public Key (1600 Bytes Hex)';
@@ -291,6 +284,14 @@ class LocaleState extends ChangeNotifier {
   String get restoredOutputHint => isZh ? '选择解密还原文件的保存位置' : 'Choose restored output file path';
   String get decryptFileAndVerify => isZh ? '解密文件并验签' : 'DECRYPT FILE & VERIFY';
   String get streamDecrypting => isZh ? '流式解密中...' : 'STREAM DECRYPTING...';
+
+  // Appearance & Theme
+  String get appearanceSettings => isZh ? '外观与配色' : 'Appearance & Theme';
+  String get themeModeSection => isZh ? '颜色模式' : 'Color Mode';
+  String get themeColorSection => isZh ? '主题配色' : 'Theme Color';
+  String get themeModeSystem => isZh ? '跟随系统' : 'Follow System';
+  String get themeModeLight => isZh ? '浅色模式' : 'Light';
+  String get themeModeDark => isZh ? '深色模式' : 'Dark';
 
   // Security Specs
   String get securityArchitecture => isZh ? '后量子安全架构参数' : 'SECURITY ARCHITECTURE';

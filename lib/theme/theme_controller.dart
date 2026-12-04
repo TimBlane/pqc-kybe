@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pqc_kybe/services/app_preferences.dart';
 
 enum SeedColorPreset {
   quantumTeal(Color(0xFF006A60), '量子青', 'Quantum Teal'),
@@ -18,6 +19,36 @@ enum SeedColorPreset {
 class ThemeController extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.system;
   SeedColorPreset _currentSeed = SeedColorPreset.quantumTeal;
+  final bool persistChanges;
+
+  ThemeController({
+    ThemeMode? initialThemeMode,
+    SeedColorPreset? initialSeed,
+    this.persistChanges = true,
+  }) {
+    if (initialThemeMode != null) {
+      _themeMode = initialThemeMode;
+    } else if (persistChanges) {
+      final savedMode = AppPreferences.instance.getOrInitThemeMode();
+      _themeMode = ThemeMode.values.firstWhere(
+        (m) => m.name == savedMode,
+        orElse: () => ThemeMode.system,
+      );
+    }
+
+    if (initialSeed != null) {
+      _currentSeed = initialSeed;
+    } else if (persistChanges) {
+      final savedSeed = AppPreferences.instance.getOrInitThemeSeed(
+        SeedColorPreset.quantumTeal.name,
+        SeedColorPreset.values.map((e) => e.name),
+      );
+      _currentSeed = SeedColorPreset.values.firstWhere(
+        (p) => p.name == savedSeed,
+        orElse: () => SeedColorPreset.quantumTeal,
+      );
+    }
+  }
 
   ThemeMode get themeMode => _themeMode;
   SeedColorPreset get currentSeed => _currentSeed;
@@ -32,6 +63,9 @@ class ThemeController extends ChangeNotifier {
   void setThemeMode(ThemeMode mode) {
     if (_themeMode != mode) {
       _themeMode = mode;
+      if (persistChanges) {
+        AppPreferences.instance.saveThemeMode(_themeMode.name);
+      }
       notifyListeners();
     }
   }
@@ -39,6 +73,9 @@ class ThemeController extends ChangeNotifier {
   void setSeedPreset(SeedColorPreset preset) {
     if (_currentSeed != preset) {
       _currentSeed = preset;
+      if (persistChanges) {
+        AppPreferences.instance.saveThemeSeed(_currentSeed.name);
+      }
       notifyListeners();
     }
   }
@@ -54,6 +91,9 @@ class ThemeController extends ChangeNotifier {
       case ThemeMode.dark:
         _themeMode = ThemeMode.system;
         break;
+    }
+    if (persistChanges) {
+      AppPreferences.instance.saveThemeMode(_themeMode.name);
     }
     notifyListeners();
   }

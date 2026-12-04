@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pqc_kybe/screens/home_screen.dart';
+import 'package:pqc_kybe/services/app_preferences.dart';
 import 'package:pqc_kybe/src/rust/frb_generated.dart';
 import 'package:pqc_kybe/state/identity_state.dart';
 import 'package:pqc_kybe/state/locale_state.dart';
@@ -9,8 +10,9 @@ import 'package:pqc_kybe/theme/theme_controller.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize flutter_rust_bridge native FFI library
+  // Initialize flutter_rust_bridge native FFI library and persistent storage
   await RustLib.init();
+  await AppPreferences.instance.init();
 
   final identityState = IdentityState();
   final localeState = LocaleState();

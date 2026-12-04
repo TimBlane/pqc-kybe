@@ -155,6 +155,19 @@ pub struct PhysicalEvent {
     pub gyro_z: f64,
 }
 
+/// Minimum elapsed time between scored entropy estimation samples (20 ms = 50 Hz ceiling).
+/// All raw events still feed into the Shake256 sponge regardless of this interval.
+const MIN_SCORED_DT_US: u64 = 20_000;
+/// Minimum displacement (logical pixels) before evaluating cursor curvature/velocity changes,
+/// preventing sub-pixel / high-refresh coordinate quantization from masquerading as turning entropy.
+const MIN_SCORED_DIST_PX: f64 = 4.0;
+/// Timeout after which near-stationary motion resets baseline with negligible idle noise (100 ms).
+const IDLE_BASELINE_RESET_US: u64 = 100_000;
+/// Conservative upper bound on estimated min-entropy gain per second of human motion (~9-11s for 512 bits).
+const MAX_ENTROPY_BITS_PER_SEC: f64 = 56.0;
+/// Maximum real-time delta credited to a single resumption step after a long pause (150 ms).
+const MAX_SCORED_DT_SEC: f64 = 0.15;
+
 /// Continuous physical entropy mixing pool backed by Shake256 sponge.
 pub struct EntropyPool {
     sponge: Shake256,
@@ -231,7 +244,9 @@ impl EntropyPool {
         entropy_inc
     }
 
-    /// Internal min-entropy increment estimator based on 1st & 2nd order motion and timing differences.
+    /// Internal min-entropy increment estimator based on 1st & 2nd order motion and timing differences,
+    /// normalized by real elapsed time so high-refresh (120Hz/240Hz) and high-polling-rate inputs
+    /// cannot inflate estimated min-entropy.
     fn estimate_entropy_increment(&mut self, event: &PhysicalEvent) -> f64 {
         let prev = match self.last_event {
             Some(p) => p,
@@ -242,25 +257,37 @@ impl EntropyPool {
             }
         };
 
-        let dt_us = event.timestamp_us.saturating_sub(prev.timestamp_us).max(1);
+        let dt_us = event.timestamp_us.saturating_sub(prev.timestamp_us);
+        if dt_us < MIN_SCORED_DT_US {
+            // Raw event was already absorbed into Shake256; wait for a full sampling window
+            // before scoring so high-polling-rate mice and 120Hz+ displays merge smoothly.
+            return 0.0;
+        }
+
         let dx = event.x - prev.x;
         let dy = event.y - prev.y;
         let dist = (dx * dx + dy * dy).sqrt();
 
-        // If distance is virtually zero (mouse idle/resting)
         let gyro_mag = (event.gyro_x * event.gyro_x
             + event.gyro_y * event.gyro_y
             + event.gyro_z * event.gyro_z)
             .sqrt();
         let has_gyro = gyro_mag > 0.001;
 
-        if dist < 0.5 && !has_gyro {
-            // Idle jitter without movement
+        if dist < MIN_SCORED_DIST_PX && !has_gyro {
+            if dt_us < IDLE_BASELINE_RESET_US {
+                // Accumulate micro-movements until meaningful displacement is reached.
+                return 0.0;
+            }
+            // Resting/idle micro-jitter over >=100ms
             self.last_event = Some(*event);
+            self.last_velocity = None;
+            self.last_dt_us = Some(dt_us);
             return 0.0005;
         }
 
         let dt_sec = (dt_us as f64) / 1_000_000.0;
+        let effective_dt_sec = dt_sec.min(MAX_SCORED_DT_SEC);
         let vx = dx / dt_sec;
         let vy = dy / dt_sec;
         let speed = (vx * vx + vy * vy).sqrt();
@@ -284,42 +311,44 @@ impl EntropyPool {
 
         self.last_velocity = Some((vx, vy, speed));
 
-        // Spatial / curvature factor:
-        // Penalize straight lines (angle_change ~ 0) and uniform speeds (speed_change_ratio ~ 0)
-        let angle_factor = (angle_change / 0.4).clamp(0.01, 1.0);
-        let speed_factor = (speed_change_ratio / 0.3).clamp(0.01, 1.0);
-
-        // Motion entropy: severely penalized if straight and constant speed
-        let mut h_motion = 0.5 * (0.6 * angle_factor + 0.4 * speed_factor);
-        if angle_change < 0.02 && speed_change_ratio < 0.02 {
-            // Strict penalty for mechanical straight line motion
-            h_motion = 0.005;
+        // Strict penalty for mechanical straight-line constant-velocity motion
+        if angle_change < 0.02 && speed_change_ratio < 0.02 && !has_gyro {
+            self.last_dt_us = Some(dt_us);
+            self.last_event = Some(*event);
+            return (0.5 * effective_dt_sec).clamp(0.0001, 0.05);
         }
 
-        // Temporal jitter entropy: human motor control timing variance
-        let mut h_temporal = 0.05;
+        // Spatial / curvature factor using dt-normalized angular velocity (rad/s) and
+        // relative acceleration (1/s) so 60Hz, 120Hz, 240Hz, and 1000Hz yield the same quality.
+        let angular_velocity = angle_change / dt_sec;
+        let relative_accel = speed_change_ratio / dt_sec;
+        let angle_factor = (angular_velocity / 6.0).clamp(0.05, 1.0);
+        let speed_factor = (relative_accel / 4.0).clamp(0.05, 1.0);
+        let motion_quality = 0.65 * angle_factor + 0.35 * speed_factor;
+
+        // Temporal jitter factor (human motor control timing variance; resilient to VSync quantization)
+        let mut temporal_quality = 0.35;
         if let Some(prev_dt) = self.last_dt_us {
             let dt_jitter = (dt_us as i64 - prev_dt as i64).abs() as f64;
-            let jitter_ratio = dt_jitter / (dt_us as f64);
-            h_temporal = (jitter_ratio * 0.25).clamp(0.005, 0.35);
+            let jitter_ratio = (dt_jitter / (dt_us as f64)).min(1.0);
+            temporal_quality = (jitter_ratio / 0.15).clamp(0.25, 1.0);
         }
         self.last_dt_us = Some(dt_us);
 
-        // Sensor noise (gyroscope and pressure)
-        let mut h_sensor = 0.0;
-        if has_gyro {
-            h_sensor = (gyro_mag * 0.2).clamp(0.05, 0.5);
+        // Combine quality signals into a normalized score in [0.05, 1.0]
+        let combined_quality = if has_gyro {
+            let sensor_quality = (gyro_mag * 2.0).clamp(0.20, 1.0);
+            (0.60 * motion_quality + 0.20 * temporal_quality + 0.20 * sensor_quality)
+                .clamp(0.05, 1.0)
         } else {
-            // Adaptive desktop mode: no gyro hardware available.
-            // Compensate using higher weight for trajectory curvature and microsecond jitter.
-            h_motion *= 1.35;
-            h_temporal *= 1.25;
-        }
+            (0.78 * motion_quality + 0.22 * temporal_quality).clamp(0.05, 1.0)
+        };
 
         self.last_event = Some(*event);
 
-        // Total min-entropy increment for this sample (capped at 1.5 bits)
-        (h_motion + h_temporal + h_sensor).clamp(0.0001, 1.5)
+        // Time-normalized min-entropy increment capped by MAX_ENTROPY_BITS_PER_SEC
+        let bits_per_sec = combined_quality * MAX_ENTROPY_BITS_PER_SEC;
+        (bits_per_sec * effective_dt_sec).clamp(0.0005, MAX_ENTROPY_BITS_PER_SEC * MAX_SCORED_DT_SEC)
     }
 
     /// Returns current min-entropy collection progress from `0.0` to `1.0`.
