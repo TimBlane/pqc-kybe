@@ -104,6 +104,9 @@ void main() {
     expect(en.tabModeA, 'TEXT');
     expect(zh.tabModeB, '文件加解密');
     expect(en.tabModeB, 'FILE');
+    expect(zh.masterPasswordWithMin(12), '主保护口令 (≥12位)');
+    expect(en.masterPasswordWithMin(12), 'Master Protection Password (≥12 chars)');
+    expect(en.masterPasswordWithMin(6), 'Master Protection Password (≥6 chars)');
     expect(zh.forgeIdentity, '生成密钥库');
   });
 
@@ -239,6 +242,40 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(themeController.currentSeed, SeedColorPreset.deepIndigo);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Desktop NavigationRail keeps identical width between zh and en', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final identityState = IdentityState(loadPersisted: false);
+    final l10n = LocaleState(initialLanguage: AppLanguage.zh, persistChanges: false);
+    final themeController = ThemeController(persistChanges: false);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          identityState: identityState,
+          localeState: l10n,
+          themeController: themeController,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    final zhRailWidth = tester.getSize(find.byType(NavigationRail)).width;
+
+    l10n.setLanguage(AppLanguage.en);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    final enRailWidth = tester.getSize(find.byType(NavigationRail)).width;
+
+    expect(zhRailWidth, equals(enRailWidth));
     expect(tester.takeException(), isNull);
   });
 }

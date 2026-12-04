@@ -314,65 +314,85 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  static const double _desktopRailWidth = 136.0;
+
   Widget _buildNavigationRail(
     BuildContext context,
     LocaleState l10n,
     ColorScheme colorScheme,
   ) {
-    return NavigationRail(
-      backgroundColor: colorScheme.surfaceContainerLow,
-      selectedIndex: _currentNavIndex,
-      onDestinationSelected: (idx) => setState(() => _currentNavIndex = idx),
-      labelType: NavigationRailLabelType.all,
-      groupAlignment: -0.85,
-      leading: Column(
-        children: [
-          const SizedBox(height: 12),
-          const PqcKybeLogo(size: 46),
-          const SizedBox(height: 8),
-          Text(
-            'PQC',
-            style: TextStyle(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.w900,
-              fontSize: 12,
-              letterSpacing: 1.0,
+    return SizedBox(
+      width: _desktopRailWidth,
+      child: NavigationRail(
+        minWidth: _desktopRailWidth,
+        backgroundColor: colorScheme.surfaceContainerLow,
+        selectedIndex: _currentNavIndex,
+        onDestinationSelected: (idx) => setState(() => _currentNavIndex = idx),
+        labelType: NavigationRailLabelType.all,
+        groupAlignment: -0.85,
+        leading: Column(
+          children: [
+            const SizedBox(height: 12),
+            const PqcKybeLogo(size: 46),
+            const SizedBox(height: 8),
+            Text(
+              'PQC',
+              style: TextStyle(
+                color: colorScheme.primary,
+                fontWeight: FontWeight.w900,
+                fontSize: 12,
+                letterSpacing: 1.0,
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
+        destinations: [
+          NavigationRailDestination(
+            icon: const Icon(Icons.grain_outlined),
+            selectedIcon: const Icon(Icons.grain_rounded),
+            label: SizedBox(
+              width: _desktopRailWidth - 16,
+              child: Text(
+                l10n.tabEntropy,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+              ),
             ),
           ),
-          const SizedBox(height: 20),
-        ],
-      ),
-      destinations: [
-        NavigationRailDestination(
-          icon: const Icon(Icons.grain_outlined),
-          selectedIcon: const Icon(Icons.grain_rounded),
-          label: Text(l10n.tabEntropy),
-        ),
-        NavigationRailDestination(
-          icon: const Icon(Icons.security_outlined),
-          selectedIcon: const Icon(Icons.security_rounded),
-          label: Text(l10n.tabVault),
-        ),
-      ],
-      trailing: Expanded(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            // Theme Mode Toggle
-            if (widget.themeController != null)
-              IconButton(
-                tooltip: '${l10n.themeModeSection}: ${_themeModeLabel(l10n, widget.themeController!.themeMode)}',
-                icon: Icon(_getThemeIcon(widget.themeController!.themeMode)),
-                onPressed: () => widget.themeController!.cycleThemeMode(),
+          NavigationRailDestination(
+            icon: const Icon(Icons.security_outlined),
+            selectedIcon: const Icon(Icons.security_rounded),
+            label: SizedBox(
+              width: _desktopRailWidth - 16,
+              child: Text(
+                l10n.tabVault,
+                textAlign: TextAlign.center,
+                maxLines: 2,
               ),
-            // Seed Color Picker Popup
-            if (widget.themeController != null)
-              _buildSeedColorButton(context, l10n, colorScheme),
-            const SizedBox(height: 4),
-            // Language Toggle Pill
-            _buildRailLanguageToggle(l10n, colorScheme),
-            const SizedBox(height: 16),
-          ],
+            ),
+          ),
+        ],
+        trailing: Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              // Theme Mode Toggle
+              if (widget.themeController != null)
+                IconButton(
+                  tooltip: '${l10n.themeModeSection}: ${_themeModeLabel(l10n, widget.themeController!.themeMode)}',
+                  icon: Icon(_getThemeIcon(widget.themeController!.themeMode)),
+                  onPressed: () => widget.themeController!.cycleThemeMode(),
+                ),
+              // Seed Color Picker Popup
+              if (widget.themeController != null)
+                _buildSeedColorButton(context, l10n, colorScheme),
+              const SizedBox(height: 4),
+              // Language Toggle Pill
+              _buildRailLanguageToggle(l10n, colorScheme),
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );

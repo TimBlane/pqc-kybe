@@ -141,6 +141,8 @@ class LocaleState extends ChangeNotifier {
       ? '生成或选择本应用专用的 32 字节 .key 文件'
       : 'Generate or select an app-generated 32-byte .key file';
   String get masterPassword => isZh ? '主保护口令' : 'Master Protection Password';
+  String masterPasswordWithMin(int minChars) =>
+      isZh ? '$masterPassword (≥$minChars位)' : '$masterPassword (≥$minChars chars)';
   String get confirmPassword => isZh ? '确认口令' : 'Confirm Password';
   String get cancel => isZh ? '取消' : 'CANCEL';
   String get passwordsDoNotMatch => isZh ? '两次输入的口令不一致' : 'Passwords do not match';

@@ -8,14 +8,20 @@
 
 # PQC-Kybe
 
-**物理熵驱动的混合后量子加密与密钥库套件**
+**基于物理熵源的混合后量子加密与密钥库套件**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-[![Flutter](https://img.shields.io/badge/Flutter-Desktop%20(Linux)-02569B?logo=flutter&logoColor=white)](#构建与运行linux)
+[![Flutter](https://img.shields.io/badge/Flutter-Linux%20%7C%20Android%20%7C%20Win%20%7C%20macOS-02569B?logo=flutter&logoColor=white)](#平台支持现状)
 [![Rust](https://img.shields.io/badge/Core-Pure%20Rust%202021-DEA584?logo=rust&logoColor=black)](#技术栈)
 [![PQC](https://img.shields.io/badge/KEM-ML--KEM--1024%20%2B%20X25519-006A60)](#密码学设计)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+
+<br>
+
+<img src="docs/screenshots/linux_zh.png" alt="PQC-Kybe Linux 桌面端 — 密钥生成界面" width="840">
+
+<sub>Linux 桌面端界面：物理格基熵采集画布、Shake256 实时十六进制摘要矩阵、后量子全息密钥卡与 Argon2id 密钥库生成器。</sub>
 
 </div>
 
@@ -23,33 +29,60 @@
 
 ## 项目简介
 
-**PQC-Kybe** 是一款跨层设计的桌面端安全应用，将 **Material Design 3 Flutter 界面** 与通过 [`flutter_rust_bridge`](https://github.com/fzyzcjy/flutter_rust_bridge) 桥接的 **纯 Rust 密码学核心** 结合在一起。
+**PQC-Kybe** 是一款跨平台安全应用，将 **Material Design 3 Flutter 界面** 与通过 [`flutter_rust_bridge`](https://github.com/fzyzcjy/flutter_rust_bridge) 桥接的 **纯 Rust 密码学核心** 结合在一起。
 
-应用通过物理交互熵池与系统 CSPRNG 混合生成混合后量子身份密钥（`X25519` + NIST FIPS 203 `ML-KEM-1024`），使用 Argon2id 加密持久化 `.kybe` 密钥库（可选配严格的 32 字节 `.key` 双因子密钥文件），并通过**隐匿盲文件头**与**分块认证的 `XChaCha20-Poly1305` 流**加密消息与文件。
+应用通过物理交互熵池与系统 CSPRNG 混合生成后量子混合密钥身份（`X25519` + NIST FIPS 203 `ML-KEM-1024`），使用 Argon2id 加密保存 `.kybe` 密钥库（可选绑定严格 32 字节 `.key` 双因子密钥文件），并通过**无明文盲文件头**与**分块认证的 `XChaCha20-Poly1305` 流**加密文字与大文件。
 
-> **状态与安全提示**  
-> 本项目尚未经过独立第三方密码学安全审计。在未完成充分审查前，请勿直接用于高风险或强合规要求的生产环境。
+> [!TIP]
+> **双因子物理隔离保护**：可将 `.kybe` 密钥库与本应用生成的 32 字节 `.key` 文件绑定（例如将 `.key` 单独存放在 U 盘中）。缺少 `.key` 文件时，即使口令泄露也无法解锁密钥库或解密数据。
+
+---
+
+## 核心功能模块
+
+| 页面 / 模式 | 用途 | 核心特性 |
+| --- | --- | --- |
+| **密钥生成** | 采集物理熵并生成 `.kybe` 密钥库 | 与高刷率/高回报率解耦的晶格交互画布（`512 bit` 阈值 + `64 B` `OsRng`）、实时 Shake256 摘要矩阵；支持方案 A 纯口令（`≥12` 位）或方案 B 双因子（口令 + `32 B` `.key`） |
+| **加密与解密 — 文字** | 即时文本消息加解密 | 混合 KEM（`X25519 + ML-KEM-1024`）+ `XChaCha20-Poly1305`，支持 Base64 / Hex 载荷；可在密钥卡或顶部状态栏随时弹窗解锁密钥库 |
+| **加密与解密 — 文件** | 大文件隐蔽 `.dat` 容器加解密 | `1632 B` 无明文特征盲文件头、`64 KiB` 分块流式认证防截断与重排篡改；内置前 32 字节文件头与香农熵检测器 |
+
+---
+
+## 架构与密码流图
+
+```mermaid
+flowchart LR
+    A["指针与触控轨迹输入"] -->|"时间/位移门控 + 原始全量吸收"| B["Shake256 海绵池 (512-bit 阈值)"]
+    C["系统 CSPRNG (64 B OsRng)"] --> B
+    B -->|"LockedSeed (96 B, mlock + Zeroize)"| D["ML-KEM-1024 + X25519 混合密钥对"]
+    E["主口令 + 可选 32 B .key"] -->|"Argon2id + SHA3-256 绑定"| F[".kybe 密钥库 (1768 B)"]
+    D -->|"XChaCha20-Poly1305"| F
+```
+
+```mermaid
+flowchart LR
+    P["明文文字 / 本地源文件"] -->|"64 KiB 分块流"| C["XChaCha20-Poly1305 (Nonce + 分块序号 AAD)"]
+    R["接收方混合公钥 (1600 B)"] -->|"HKDF-SHA3-256 + 上下文转录绑定"| S["32 B 随机盐 + 异或盲化 1600 B 密文头"]
+    S --> D["隐蔽容器 (.dat / Base64)"]
+    C --> D
+```
+
+> [!NOTE]
+> **零泄漏 FFI 边界**：原始种子、私钥、对称会话密钥以及 `.key` 文件字节始终驻留在 Rust 内存并在析构时主动清零（`Zeroize`），不会跨 FFI 暴露给 Dart 堆。
 
 ---
 
 ## 核心特性
 
-- **物理熵锻造池（Physical Entropy Forge）**
-  - 交互式晶格画布持续采集指针/触控坐标、微秒级时间戳、压感与运动传感输入，并吸收至 Rust 侧的 `Shake256` 海绵池（`EntropyPool`）。
-  - 差分最小熵估算器基于一阶与二阶运动差分评估熵增量，并对机械直线或匀速轨迹施加惩罚，直至达到 512 bit 保守阈值。
-  - 定型阶段强制混入来自 `OsRng`（Linux 下对应 `getrandom(2)`）的 64 字节真随机熵，挤压出 96 字节 `LockedSeed`，并通过 `libc::mlock`（尽力锁定）与析构 `Zeroize` 进行内存保护。
+- **刷新率无关的物理熵采集引擎**
+  - 交互画布持续吸收指针/触控坐标、微秒时间戳与压感至 `Shake256` 海绵池（`EntropyPool`），所有原始事件 100% 参与混合。
+  - 计分阶段采用 `20 ms / 4 px` 采样门控、按时间步长 `dt` 归一化的角速度/相对加速度指标与 `56 bits/s` 速率上限，无论 60Hz、120Hz+ 高刷屏还是 1000Hz 鼠标均保持稳定自然的采集节奏，并对机械直线与亚像素微抖严格惩罚。
 - **混合后量子密钥封装（Hybrid KEM）**
-  - 将经典 **X25519**（32 字节公钥）与后量子 **ML-KEM-1024**（1568 字节封装公钥）组合为 1600 字节的 `HybridPublicKey` 与 1600 字节的 `HybridCiphertext`。
-  - 通过 **HKDF-SHA3-256** 混合 `ss_classical || ss_pqc`，并采用 RFC 9180 HPKE 风格的上下文转录绑定（`SHA3-256("PQC-Kybe-Hybrid-Transcript-v1" || recipient_pk || ciphertext)`）派生会话密钥。
-- **高强度 `.kybe` 密钥库与 `.key` 双因子绑定**
-  - 1768 字节的密钥库信封使用 **Argon2id** + **XChaCha20-Poly1305**（`AAD = PQC-Kybe-Keystore-v1`）加密 96 字节种子与 1600 字节公钥。
-  - 支持“纯口令保护”与“口令 + 32 字节 `.key` 密钥文件”双因子保护，二者通过域分离且带长度前缀的 SHA3-256（`PQC-Kybe-Keyfile-Bind-v1`）绑定；同时支持密钥库备份导出。
-- **隐匿盲文件头与分块流式 AEAD**
-  - **无明文魔数（Zero Magic Bytes）**：加密 `.dat` 文件头固定 1632 字节，由 32 字节随机盐和经 `Shake256(header_salt || "header_mask")` 异或掩码后的 1600 字节 `HybridCiphertext` 组成。
-  - **64 KiB 分块流式认证加密**：每个分块均使用 `XChaCha20-Poly1305`、唯一的 24 字节分块 Nonce（`header_salt[0..16] || chunk_index_le`）及 9 字节 AAD（`chunk_index_le || is_final`），严格防御重排、拼接与截断攻击。
-- **零泄漏 FFI 边界与 Material 3 界面**
-  - 原始种子、私钥、对称会话密钥及 `.key` 文件字节始终驻留在 Rust 内存并在用后清零，不跨 FFI 暴露给 Dart 堆。
-  - 支持 **English / 简体中文** 实时切换、浅色 / 深色 / 跟随系统主题与 4 套 Material You 种子配色、本地内置离线字体（`Inter`、`Noto Sans SC`、`JetBrains Mono NL`）以及隐匿文件头检测器。
+  - 将经典 **X25519**（`32 B` 公钥）与后量子 **ML-KEM-1024**（`1568 B` 封装公钥）组合为 `1600 B` 的 `HybridPublicKey` 与 `HybridCiphertext`，结合 RFC 9180 HPKE 风格的上下文转录绑定与 `HKDF-SHA3-256` 派生会话密钥。
+- **隐匿盲文件头与即时检测器**
+  - **无明文 Magic Bytes**：`.dat` 头部（`1632 B`）由 `32 B` 随机盐与经 `Shake256(header_salt || "header_mask")` 掩码的 `HybridCiphertext` 组成；内置文件头检测器可实时查看前 32 字节与香农熵。
+- **Material Design 3 自适应界面**
+  - 支持 **简体中文 / English** 实时切换、**跟随系统 / 浅色 / 深色** 颜色模式及 **4 套 Material You 主题配色**（桌面端与安卓端均支持偏好持久化），并内置离线字体（`Inter`、`Noto Sans SC`、`JetBrains Mono NL`）。
 
 ---
 
@@ -57,14 +90,14 @@
 
 | 模块 | 算法 / 格式 | 说明 |
 | --- | --- | --- |
-| 熵海绵池 | `Shake256` + `OsRng` (64 B) | 512 bit 最小熵阈值，输出 96 B `LockedSeed` |
-| 经典 KEM | `X25519` (`x25519-dalek`) | 32 B 公钥 / 32 B 临时公钥 |
-| 后量子 KEM | `ML-KEM-1024` (`ml-kem`, FIPS 203) | 1568 B 封装公钥 / 1568 B 密文 |
+| 熵海绵池 | `Shake256` + `OsRng`（`64 B`） | `512 bit` 最小熵阈值，输出 `96 B` `LockedSeed` |
+| 经典 KEM | `X25519`（`x25519-dalek`） | `32 B` 公钥 / `32 B` 临时公钥 |
+| 后量子 KEM | `ML-KEM-1024`（`ml-kem`, FIPS 203） | `1568 B` 封装公钥 / `1568 B` 密文 |
 | 密钥组合器 | `HKDF-SHA3-256` | 盐值 `PQC-Kybe-Hybrid-KEM-v1`，带上下文绑定 `info` |
-| 密钥库 KDF 与 AEAD | `Argon2id` + `XChaCha20-Poly1305` | 1768 B `.kybe` 信封（`AAD = PQC-Kybe-Keystore-v1`） |
-| 可选密钥文件 | 严格 32 B `.key` 文件 | 通过 `PQC-Kybe-Keyfile-Bind-v1 \|\| len(pw) \|\| pw \|\| len(kf) \|\| kf` 绑定 |
-| 文件头盲化 | `Shake256(salt \|\| "header_mask")` | 32 B 随机盐 + 1600 B 异或掩码后的 `HybridCiphertext` |
-| 载荷流式 AEAD | `XChaCha20-Poly1305`（64 KiB 分块） | 每块附带 16 B Poly1305 标签；AAD 为 `[chunk_index_u64_le \|\| is_final_u8]` |
+| 密钥库 KDF 与 AEAD | `Argon2id` + `XChaCha20-Poly1305` | `1768 B` `.kybe` 信封（`AAD = PQC-Kybe-Keystore-v1`） |
+| 可选密钥文件 | 严格 `32 B` `.key` 文件 | 通过 `PQC-Kybe-Keyfile-Bind-v1 \|\| len(pw) \|\| pw \|\| len(kf) \|\| kf` 绑定 |
+| 文件头盲化 | `Shake256(salt \|\| "header_mask")` | `32 B` 随机盐 + `1600 B` 异或掩码后的 `HybridCiphertext` |
+| 载荷流式 AEAD | `XChaCha20-Poly1305`（`64 KiB` 分块） | 每块附带 `16 B` Poly1305 标签；AAD 为 `[chunk_index_u64_le \|\| is_final_u8]` |
 
 ---
 
@@ -72,27 +105,33 @@
 
 - **前端框架**：Flutter / Dart（`sdk: ^3.13.7`）、Material Design 3、`file_selector`
 - **FFI 桥接**：`flutter_rust_bridge`（`2.14.0-beta.2`）
-- **后端核心**：纯 Rust（`edition = "2021"`，无 C/C++ 密码库依赖）
+- **后端核心**：纯 Rust（`edition = "2021"`，零 C/C++ 密码库依赖）
   - 核心 Crate：`ml-kem`、`x25519-dalek`、`chacha20poly1305`、`sha3`、`argon2`、`hkdf`、`rand_core`、`zeroize`、`libc`
 
 ---
 
-## 目录结构
+<details>
+<summary><strong>项目目录结构</strong></summary>
 
 ```text
 .
 ├── assets/
 │   ├── fonts/               # 离线字体：Inter、Noto Sans SC、JetBrains Mono NL
 │   └── icons/               # 深/浅双主题 SVG / PNG / ICO 图标资源
+├── docs/
+│   └── screenshots/         # 已清除元数据的界面预览截图
 ├── lib/
-│   ├── main.dart            # 应用入口、FFI 初始化、多语言与主题配置
-│   ├── screens/             # 主界面、熵锻造室、隐匿保险库页面
-│   ├── services/            # 偏好持久化与原生文件选择器
+│   ├── main.dart            # 应用入口、FFI 与偏好初始化、多语言与主题配置
+│   ├── screens/             # 主界面、密钥生成页、加密与解密页
+│   ├── services/            # 偏好持久化、原生文件选择器与 Android SAF 桥接
 │   ├── state/               # 身份密钥库与语言状态管理
-│   ├── theme/               # Material 3 配色方案与主题控制器
-│   ├── widgets/             # 晶格画布、全息密钥卡、文件头检测器与品牌徽标
+│   ├── theme/               # Material 3 配色方案与持久化主题控制器
+│   ├── widgets/             # 晶格画布、全息密钥卡、解锁弹窗、文件头检测器与品牌徽标
 │   └── src/rust/            # flutter_rust_bridge 自动生成的 Dart 绑定
+├── android/                 # Android Runner 与原生 SAF 文件导出通道
 ├── linux/                   # Linux GTK Runner、桌面入口与 CMake 构建配置
+├── windows/                 # Windows Runner 配置
+├── macos/                   # macOS Runner 配置
 ├── rust/
 │   ├── Cargo.toml
 │   ├── src/
@@ -100,14 +139,13 @@
 │   │   └── crypto/          # entropy.rs、hybrid_kem.rs、container.rs
 │   └── tests/               # Rust 密码学与端到端 API 测试套件
 ├── rust_builder/            # Flutter Cargokit 构建集成
-└── test/                    # Flutter 状态、本地化与组件测试
+└── test/                    # Flutter 状态、本地化与 360px 窄屏布局测试
 ```
 
----
+</details>
 
-## 构建与运行（Linux）
-
-当前仓库已配置并以 **Linux 桌面端**（`linux/`）作为主要目标平台。
+<details>
+<summary><strong>本地构建与测试（Linux / Rust）</strong></summary>
 
 ### 环境依赖
 
@@ -128,20 +166,24 @@ flutter test
 # 3. 运行 Rust 密码学与完整工作流测试
 cargo test --manifest-path rust/Cargo.toml
 
-# 4. 启动 Linux 桌面端调试
+# 4. 启动或构建 Linux 桌面端
 flutter run -d linux
-
-# 或构建 Linux 调试安装包
 flutter build linux --debug
 ```
+
+</details>
 
 ---
 
 ## 平台支持现状
 
-- **Linux 桌面端**：已支持并持续验证（含 WSL2 + WSLg 环境），支持打包 `.tar.gz` 与 `.deb`。
-- **Windows / macOS / Android**：已配置对应平台 Runner 工程与 GitHub Actions 自动打包流程（`.exe` 安装向导 / `.zip`、`.dmg`、`.apk`），全平台统一应用标识为 `io.github.timblane.pqckybe`。
-- **iOS**：暂未生成对应平台的 Runner 目录。
+| 平台 | 状态 | 产物与说明 |
+| --- | --- | --- |
+| **Linux 桌面端** | 已支持并持续验证 | `.tar.gz`、`.deb`（支持 Wayland 与 X11 / WSLg 回退） |
+| **Android** | 已配置 + CI 自动打包 | `.apk`（`io.github.timblane.pqckybe`），支持原生 SAF 导出与私有存储 |
+| **Windows** | 已配置 + CI 自动打包 | `.exe` 安装向导 / `.zip` |
+| **macOS** | 已配置 + CI 自动打包 | `.dmg` |
+| **iOS** | 暂未构建 | 尚未生成对应平台的 Runner 目录 |
 
 ---
 

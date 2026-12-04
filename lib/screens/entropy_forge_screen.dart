@@ -574,9 +574,9 @@ class _EntropyForgeScreenState extends State<EntropyForgeScreen>
                 obscureText: _forgeObscure,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  labelText: _activeScheme == ProtectionScheme.strongPassphrase
-                      ? '${l10n.masterPassword} (≥12位)'
-                      : '${l10n.masterPassword} (≥6位)',
+                  labelText: l10n.masterPasswordWithMin(
+                    _activeScheme == ProtectionScheme.strongPassphrase ? 12 : 6,
+                  ),
                   prefixIcon: const Icon(Icons.lock_outline, size: 18),
                   suffixIcon: IconButton(
                     icon: Icon(
