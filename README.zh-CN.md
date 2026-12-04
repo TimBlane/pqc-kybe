@@ -189,4 +189,5 @@ flutter build linux --debug
 
 ## 开源协议
 
-本项目采用 [Apache License 2.0](LICENSE) 协议开源。
+本项目代码采用 [Apache License 2.0](LICENSE) 协议开源。  
+内置离线字体（`Inter`、`JetBrains Mono NL`、`Noto Sans SC`）遵循 [SIL Open Font License 1.1](assets/fonts/OFL.txt) 协议授权。

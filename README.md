@@ -190,4 +190,5 @@ flutter build linux --debug
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE).
+Licensed under the [Apache License, Version 2.0](LICENSE).  
+Bundled offline fonts (`Inter`, `JetBrains Mono NL`, `Noto Sans SC`) are licensed under the [SIL Open Font License 1.1](assets/fonts/OFL.txt).
