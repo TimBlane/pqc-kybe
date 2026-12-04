@@ -795,3 +795,88 @@ fn test_subpixel_jitter_at_high_refresh_does_not_bypass_gate() {
         pool.accumulated_bits()
     );
 }
+
+#[test]
+fn test_decrypt_file_leaves_no_partial_plaintext_on_tampered_chunk() {
+    use rust_lib_pqc_kybe::api::pqc_api;
+
+    let _api_lock = API_ENTROPY_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    let temp_dir = std::env::temp_dir().join(format!(
+        "pqc_atomic_decrypt_test_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    let keystore_path = temp_dir.join("id.kybe").to_str().unwrap().to_string();
+    let plain_path = temp_dir.join("large.bin").to_str().unwrap().to_string();
+    let enc_path = temp_dir.join("large.bin.dat").to_str().unwrap().to_string();
+    let fresh_out_path = temp_dir.join("restored.bin").to_str().unwrap().to_string();
+    let existing_out_path = temp_dir.join("existing.bin").to_str().unwrap().to_string();
+
+    pqc_api::init_entropy_session().expect("Init entropy");
+    let mut t = 1_000_000u64;
+    let mut x = 100.0;
+    let mut y = 100.0;
+    let mut status = pqc_api::get_entropy_status().expect("Get status");
+    let mut i = 0u64;
+    while !status.is_ready && i < 2000 {
+        let angle = (i as f64 * 0.47).sin() * 3.14;
+        let step = 15.0 + (i as f64 * 0.31).cos() * 8.0;
+        x += angle.cos() * step;
+        y += angle.sin() * step;
+        t += 22_000 + ((i * 17) % 7000);
+        status = pqc_api::push_physical_event(x, y, t, 0.8, 0.02, -0.01, 0.03).expect("Push");
+        i += 1;
+    }
+    assert!(status.is_ready);
+
+    let pw = b"AtomicDecryptPassword123!".to_vec();
+    let pk_info = pqc_api::generate_and_save_identity(pw.clone(), None, keystore_path.clone())
+        .expect("Generate keystore");
+
+    // 150 KiB plaintext -> 3 chunks (header + 2 full chunks + final chunk)
+    let payload: Vec<u8> = (0..(150 * 1024)).map(|k| (k % 251) as u8).collect();
+    std::fs::write(&plain_path, &payload).unwrap();
+    pqc_api::encrypt_file(pk_info.public_key_bytes, plain_path, enc_path.clone())
+        .expect("Encrypt multi-chunk file");
+
+    // Tamper inside the 2nd chunk (past header 1632B + first wire chunk 65552B)
+    let mut raw_ct = std::fs::read(&enc_path).unwrap();
+    let tamper_idx = 1632 + 65552 + 128;
+    raw_ct[tamper_idx] ^= 0xFF;
+    std::fs::write(&enc_path, &raw_ct).unwrap();
+
+    // Case 1: Fresh destination must NOT exist after failed decrypt_file
+    let res_fresh = pqc_api::decrypt_file(
+        keystore_path.clone(),
+        pw.clone(),
+        None,
+        enc_path.clone(),
+        fresh_out_path.clone(),
+    );
+    assert!(res_fresh.is_err());
+    assert!(!std::path::Path::new(&fresh_out_path).exists());
+
+    // Case 2: Existing destination must remain untouched after failed decrypt_file
+    std::fs::write(&existing_out_path, b"ORIGINAL_SAFE_CONTENT").unwrap();
+    let res_existing = pqc_api::decrypt_file(
+        keystore_path,
+        pw,
+        None,
+        enc_path,
+        existing_out_path.clone(),
+    );
+    assert!(res_existing.is_err());
+    assert_eq!(std::fs::read(&existing_out_path).unwrap(), b"ORIGINAL_SAFE_CONTENT");
+
+    // Ensure no leaked .pqc_tmp_ files remain in temp_dir
+    for entry in std::fs::read_dir(&temp_dir).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().to_string();
+        assert!(!name.contains(".pqc_tmp_"), "Temporary file leaked: {name}");
+    }
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}

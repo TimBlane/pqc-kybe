@@ -76,6 +76,7 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     if (widget.identityState.hasIdentity) {
       final pkHex = IdentityState.bytesToHex(widget.identityState.publicKeyBytes!);
       final ksPath = widget.identityState.keystorePath ?? '';
+      FileDialogHelper.registerKnownPath(ksPath);
       final displayKs = FileDialogHelper.displayLabelFor(ksPath);
       final lastDisplayKs = _lastSyncedKeystorePath == null
           ? null
@@ -137,7 +138,10 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       setState(() {
         _fileInputController.text = picked;
         if (!_hasCustomEncryptOutput || _fileOutputController.text.trim().isEmpty) {
-          _fileOutputController.text = '$picked.dat';
+          final suggested = FileDialogHelper.suggestEncryptedOutputPath(picked);
+          if (suggested != null) {
+            _fileOutputController.text = suggested;
+          }
         }
       });
     }
@@ -168,7 +172,10 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
       setState(() {
         _fileDecryptInputController.text = picked;
         if (!_hasCustomDecryptOutput || _fileDecryptOutputController.text.trim().isEmpty) {
-          _fileDecryptOutputController.text = _suggestRestoredPath(picked);
+          final suggested = FileDialogHelper.suggestRestoredOutputPath(picked);
+          if (suggested != null) {
+            _fileDecryptOutputController.text = suggested;
+          }
         }
       });
     }
@@ -279,7 +286,10 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
   Future<void> _handleDecryptBytes() async {
     final ctInput = _msgCiphertextController.text.trim();
-    final keystorePath = FileDialogHelper.resolveReadablePath(_msgDecryptKeystoreController.text);
+    final keystorePath = FileDialogHelper.resolveReadablePath(
+      _msgDecryptKeystoreController.text,
+      knownPaths: widget.identityState.knownKeystores,
+    );
     final password = _msgDecryptPasswordController.text;
 
     if (ctInput.isEmpty || keystorePath.isEmpty || password.isEmpty) {
@@ -421,7 +431,10 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
             : '✅ Encrypted in ${sw.elapsedMilliseconds} ms ($size bytes)\nHeader: Random salt blinded, zero magic bytes\nIntegrity: Authenticated stream chunks';
         _fileDecryptInputController.text = outDisplay;
         if (!_hasCustomDecryptOutput || _fileDecryptOutputController.text.trim().isEmpty) {
-          _fileDecryptOutputController.text = _suggestRestoredPath(outDisplay);
+          final suggested = FileDialogHelper.suggestRestoredOutputPath(outDisplay);
+          if (suggested != null) {
+            _fileDecryptOutputController.text = suggested;
+          }
         }
       });
     } catch (e) {
@@ -434,7 +447,10 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
   Future<void> _handleDecryptFile() async {
     final inPath = FileDialogHelper.resolveReadablePath(_fileDecryptInputController.text);
     final outPath = _fileDecryptOutputController.text.trim();
-    final keystorePath = FileDialogHelper.resolveReadablePath(_fileKeystoreController.text);
+    final keystorePath = FileDialogHelper.resolveReadablePath(
+      _fileKeystoreController.text,
+      knownPaths: widget.identityState.knownKeystores,
+    );
     final password = _filePasswordController.text;
 
     if (inPath.isEmpty || !File(inPath).existsSync()) {

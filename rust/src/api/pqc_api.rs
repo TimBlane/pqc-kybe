@@ -253,6 +253,80 @@ pub fn decrypt_bytes(
         .map_err(|e| format!("Decryption failed: {e}"))
 }
 
+/// Writes `output_path` atomically via a temporary sibling file, deleting the temporary file
+/// if `write_fn` fails so partially processed or unauthenticated bytes never remain at `output_path`.
+fn write_via_temp_file<F>(output_path: &str, write_fn: F) -> Result<(), String>
+where
+    F: FnOnce(&mut std::io::BufWriter<std::fs::File>) -> Result<(), String>,
+{
+    let out_path = std::path::Path::new(output_path);
+    let parent = out_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."));
+
+    if let Some(p) = out_path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        let _ = std::fs::create_dir_all(p);
+    }
+
+    let file_name = out_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("output");
+    let pid = std::process::id();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+
+    let mut temp_path = None;
+    let mut file_handle = None;
+    for attempt in 0..16u32 {
+        let candidate = parent.join(format!(".{file_name}.pqc_tmp_{pid}_{nanos}_{attempt}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(f) => {
+                temp_path = Some(candidate);
+                file_handle = Some(f);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Failed to create temporary output file: {e}")),
+        }
+    }
+
+    let temp_path = temp_path.ok_or_else(|| "Failed to allocate unique temporary output file".to_string())?;
+    let file = file_handle.ok_or_else(|| "Failed to open temporary output file".to_string())?;
+    let mut writer = std::io::BufWriter::new(file);
+
+    let op_res = write_fn(&mut writer);
+    if let Err(err) = op_res {
+        drop(writer);
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(err);
+    }
+
+    {
+        use std::io::Write;
+        if let Err(e) = writer.flush() {
+            drop(writer);
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(format!("Failed to flush output file '{output_path}': {e}"));
+        }
+    }
+    drop(writer);
+
+    if let Err(e) = std::fs::rename(&temp_path, out_path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!("Failed to finalize output file '{output_path}': {e}"));
+    }
+
+    Ok(())
+}
+
 /// Encrypts a file at `input_path` to `output_path` using recipient's hybrid public key.
 /// Streams data in 64KB authenticated chunks with stealth blind header.
 pub fn encrypt_file(
@@ -267,24 +341,13 @@ pub fn encrypt_file(
         .map_err(|e| format!("Failed to open input file '{input_path}': {e}"))?;
     let reader = std::io::BufReader::new(reader);
 
-    if let Some(parent) = std::path::Path::new(&output_path).parent() {
-        if !parent.as_os_str().is_empty() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-    }
-
-    let writer = std::fs::File::create(&output_path)
-        .map_err(|e| format!("Failed to create output file '{output_path}': {e}"))?;
-    let writer = std::io::BufWriter::new(writer);
-
-    encrypt_stream(&pk, reader, writer)
-        .map_err(|e| format!("File encryption failed: {e}"))?;
-
-    Ok(())
+    write_via_temp_file(&output_path, |writer| {
+        encrypt_stream(&pk, reader, writer).map_err(|e| format!("File encryption failed: {e}"))
+    })
 }
 
 /// Decrypts an encrypted file at `input_path` to `output_path` using a password-protected keystore file
-/// and optional `.key` keyfile. Verifies each chunk's authenticity and sequence before writing to disk.
+/// and optional `.key` keyfile. Verifies each chunk's authenticity and sequence before committing output.
 /// Secret buffers are immediately zeroized in Rust memory.
 pub fn decrypt_file(
     keystore_path: String,
@@ -299,18 +362,8 @@ pub fn decrypt_file(
         .map_err(|e| format!("Failed to open encrypted file '{input_path}': {e}"))?;
     let reader = std::io::BufReader::new(reader);
 
-    if let Some(parent) = std::path::Path::new(&output_path).parent() {
-        if !parent.as_os_str().is_empty() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-    }
-
-    let writer = std::fs::File::create(&output_path)
-        .map_err(|e| format!("Failed to create output file '{output_path}': {e}"))?;
-    let writer = std::io::BufWriter::new(writer);
-
-    decrypt_stream(&keypair.private, reader, writer)
-        .map_err(|e| format!("File decryption failed: {e}"))?;
-
-    Ok(())
+    write_via_temp_file(&output_path, |writer| {
+        decrypt_stream(&keypair.private, reader, writer)
+            .map_err(|e| format!("File decryption failed: {e}"))
+    })
 }

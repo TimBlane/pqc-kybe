@@ -93,7 +93,10 @@ class _UnlockKeystoreDialogState extends State<_UnlockKeystoreDialog> {
   Future<void> _submitUnlock() async {
     final l10n = widget.localeState;
     final rawPath = _pathController.text.trim();
-    final path = FileDialogHelper.resolveReadablePath(rawPath);
+    final path = FileDialogHelper.resolveReadablePath(
+      rawPath,
+      knownPaths: widget.identityState.knownKeystores,
+    );
     final pw = _passwordController.text;
 
     if (path.isEmpty) {
@@ -245,6 +248,7 @@ class _UnlockKeystoreDialogState extends State<_UnlockKeystoreDialog> {
                       ),
                       backgroundColor: isSelected ? colorScheme.primaryContainer : null,
                       onPressed: () => setState(() {
+                        FileDialogHelper.registerKnownPath(path, displayName: display);
                         _pathController.text = display;
                         _errorText = null;
                       }),

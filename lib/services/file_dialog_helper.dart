@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Validation outcomes for dedicated 32-byte `.key` Keyfile inputs.
@@ -84,6 +85,28 @@ class FileDialogHelper {
     _androidRealPaths[cleanDisplay] = cleanReal;
   }
 
+  /// Registers a persisted internal path (e.g. a known keystore across app restarts)
+  /// so its short Android UI label resolves back to the real file path.
+  static void registerKnownPath(
+    String realPath, {
+    String? displayName,
+    bool? isAndroidOverride,
+  }) {
+    final isAndroid = isAndroidOverride ?? Platform.isAndroid;
+    if (!isAndroid) return;
+    final cleanReal = realPath.trim();
+    if (cleanReal.isEmpty) return;
+    final label = displayName ?? displayLabelFor(cleanReal, isAndroidOverride: isAndroid);
+    _registerAndroidPath(cleanReal, label);
+  }
+
+  @visibleForTesting
+  static void resetAndroidPathCacheForTest() {
+    _pendingSafSaves.clear();
+    _androidDisplayNames.clear();
+    _androidRealPaths.clear();
+  }
+
   static Future<String?> _pickOpenPath({
     required List<XTypeGroup> acceptedTypeGroups,
     String? initialDirectory,
@@ -124,12 +147,26 @@ class FileDialogHelper {
 
   /// Resolves a displayed filename or real path back to an existing local path
   /// readable by Dart/Rust (transparently mapping Android cached/SAF names).
-  static String resolveReadablePath(String input) {
+  static String resolveReadablePath(
+    String input, {
+    Iterable<String> knownPaths = const <String>[],
+    bool? isAndroidOverride,
+  }) {
     final trimmed = input.trim();
     if (trimmed.isEmpty) return trimmed;
-    if (!Platform.isAndroid) return trimmed;
+    final isAndroid = isAndroidOverride ?? Platform.isAndroid;
+    if (!isAndroid) return trimmed;
     final mapped = _androidRealPaths[trimmed];
     if (mapped != null) return mapped;
+    for (final candidate in knownPaths) {
+      final cleanCandidate = candidate.trim();
+      if (cleanCandidate.isEmpty) continue;
+      if (displayLabelFor(cleanCandidate, isAndroidOverride: true) == trimmed &&
+          File(cleanCandidate).existsSync()) {
+        _registerAndroidPath(cleanCandidate, trimmed);
+        return cleanCandidate;
+      }
+    }
     return trimmed;
   }
 
@@ -170,16 +207,47 @@ class FileDialogHelper {
   }
 
   /// Human-readable file label for UI display (hides Android internal sandbox dirs).
-  static String displayLabelFor(String localPath) {
+  static String displayLabelFor(String localPath, {bool? isAndroidOverride}) {
     final trimmed = localPath.trim();
     if (trimmed.isEmpty) return trimmed;
     final registered = _androidDisplayNames[trimmed];
     if (registered != null) return registered;
-    if (Platform.isAndroid &&
+    final isAndroid = isAndroidOverride ?? Platform.isAndroid;
+    if (isAndroid &&
         (trimmed.startsWith('/data/user/') || trimmed.startsWith('/data/data/'))) {
       return _sanitizeFileName(trimmed, trimmed);
     }
     return trimmed;
+  }
+
+  /// Auto-fills an adjacent encrypted `.dat` output path on desktop platforms.
+  /// Returns `null` on Android so save actions prompt `ACTION_CREATE_DOCUMENT` (SAF)
+  /// instead of silently writing only to the internal sandbox directory.
+  static String? suggestEncryptedOutputPath(
+    String inputPath, {
+    bool? isAndroidOverride,
+  }) {
+    final isAndroid = isAndroidOverride ?? Platform.isAndroid;
+    if (isAndroid) return null;
+    final trimmed = inputPath.trim();
+    if (trimmed.isEmpty) return null;
+    return '$trimmed.dat';
+  }
+
+  /// Auto-fills a restored output path on desktop platforms.
+  /// Returns `null` on Android so decryption prompts `ACTION_CREATE_DOCUMENT` (SAF).
+  static String? suggestRestoredOutputPath(
+    String encryptedPath, {
+    bool? isAndroidOverride,
+  }) {
+    final isAndroid = isAndroidOverride ?? Platform.isAndroid;
+    if (isAndroid) return null;
+    final trimmed = encryptedPath.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.endsWith('.dat') && trimmed.length > 4) {
+      return trimmed.substring(0, trimmed.length - 4);
+    }
+    return '$trimmed.restored';
   }
 
   static Future<String?> _pickSavePath({

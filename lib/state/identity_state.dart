@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:pqc_kybe/services/app_preferences.dart';
+import 'package:pqc_kybe/services/file_dialog_helper.dart';
 import 'package:pqc_kybe/src/rust/api/pqc_api.dart';
 
 /// Global state manager for active user identity / keystore session.
@@ -12,7 +13,11 @@ class IdentityState extends ChangeNotifier {
 
   IdentityState({bool loadPersisted = true}) : _persistKeystores = loadPersisted {
     if (loadPersisted) {
-      _knownKeystores.addAll(AppPreferences.instance.loadExistingKeystores());
+      final loaded = AppPreferences.instance.loadExistingKeystores();
+      _knownKeystores.addAll(loaded);
+      for (final path in loaded) {
+        FileDialogHelper.registerKnownPath(path);
+      }
     }
   }
 
@@ -39,6 +44,7 @@ class IdentityState extends ChangeNotifier {
     final trimmed = path.trim();
     if (trimmed.isNotEmpty && File(trimmed).existsSync() && !_knownKeystores.contains(trimmed)) {
       _knownKeystores.add(trimmed);
+      FileDialogHelper.registerKnownPath(trimmed);
       if (_persistKeystores) {
         AppPreferences.instance.saveKnownKeystores(knownKeystores);
       }

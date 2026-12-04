@@ -196,4 +196,60 @@ void main() {
       }
     });
   });
+
+  group('Android restart path resolution & SAF output path helpers', () {
+    test('resolves short basename back to persisted real path across simulated restart', () {
+      FileDialogHelper.resetAndroidPathCacheForTest();
+      addTearDown(FileDialogHelper.resetAndroidPathCacheForTest);
+
+      final persistedFile = File('${tempDir.path}${Platform.pathSeparator}vault_id.kybe');
+      persistedFile.writeAsStringSync('stub-keystore');
+
+      // Simulate fresh app launch where _androidRealPaths cache starts empty,
+      // yet UI fills the short display name from knownKeystores.
+      final shortLabel = FileDialogHelper.displayLabelFor(
+        persistedFile.path,
+        isAndroidOverride: true,
+      );
+      expect(
+        FileDialogHelper.resolveReadablePath(
+          shortLabel,
+          knownPaths: [persistedFile.path],
+          isAndroidOverride: true,
+        ),
+        persistedFile.path,
+      );
+
+      // Registering known path directly also restores reverse mapping.
+      FileDialogHelper.resetAndroidPathCacheForTest();
+      FileDialogHelper.registerKnownPath(
+        persistedFile.path,
+        displayName: 'vault_id.kybe',
+        isAndroidOverride: true,
+      );
+      expect(
+        FileDialogHelper.resolveReadablePath('vault_id.kybe', isAndroidOverride: true),
+        persistedFile.path,
+      );
+    });
+
+    test('suppresses auto-filled output paths on Android so SAF save picker opens', () {
+      expect(
+        FileDialogHelper.suggestEncryptedOutputPath('report.pdf', isAndroidOverride: true),
+        isNull,
+      );
+      expect(
+        FileDialogHelper.suggestRestoredOutputPath('report.pdf.dat', isAndroidOverride: true),
+        isNull,
+      );
+      expect(
+        FileDialogHelper.suggestEncryptedOutputPath('/tmp/report.pdf', isAndroidOverride: false),
+        '/tmp/report.pdf.dat',
+      );
+      expect(
+        FileDialogHelper.suggestRestoredOutputPath('/tmp/report.pdf.dat', isAndroidOverride: false),
+        '/tmp/report.pdf',
+      );
+    });
+  });
 }
