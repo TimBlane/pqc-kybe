@@ -52,3 +52,6 @@ app.*.map.json
 /target/
 /rust_builder/cargokit/build/
 pqc-dev/
+
+# Local workspace agent notes
+AGENT_CONTEXT.md
