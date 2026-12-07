@@ -228,6 +228,43 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Gradle Maven Central mirror for CI
+        run: |
+          GRADLE_HOME_DIR="${GRADLE_USER_HOME:-${HOME}/.gradle}"
+          mkdir -p "${GRADLE_HOME_DIR}/init.d"
+          cat > "${GRADLE_HOME_DIR}/init.d/maven-mirror.gradle" <<'EOF'
+          import org.gradle.api.artifacts.dsl.RepositoryHandler
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+          def redirectMavenCentral = { RepositoryHandler handler ->
+            handler.withType(MavenArtifactRepository).configureEach { repo ->
+              def urlStr = repo.url.toString()
+              if (urlStr.contains("repo.maven.apache.org") || urlStr.contains("repo1.maven.org")) {
+                repo.setUrl(mirrorUrl)
+              }
+            }
+          }
+
+          gradle.beforeSettings { settings ->
+            settings.pluginManagement.repositories {
+              maven { repo -> repo.setUrl(mirrorUrl) }
+            }
+            redirectMavenCentral(settings.pluginManagement.repositories)
+            redirectMavenCentral(settings.dependencyResolutionManagement.repositories)
+          }
+
+          gradle.allprojects { proj ->
+            proj.buildscript.repositories {
+              maven { repo -> repo.setUrl(mirrorUrl) }
+            }
+            redirectMavenCentral(proj.buildscript.repositories)
+            redirectMavenCentral(proj.repositories)
+          }
+          EOF
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
@@ -262,7 +299,18 @@ jobs:
           fi
 
       - run: flutter pub get
-      - run: flutter build apk --release --build-name=${{ needs.resolve-version.outputs.version }}
+      - name: Build Android APK (with transient network retry)
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release --build-name=${{ needs.resolve-version.outputs.version }}; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Android build attempt $attempt failed, retrying in 20s..."
+            sleep 20
+          done
 
       - name: Rename APK artifact
         env:
