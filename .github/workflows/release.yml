@@ -251,6 +251,9 @@ jobs:
           gradle.beforeSettings { settings ->
             settings.pluginManagement.repositories {
               maven { repo -> repo.setUrl(mirrorUrl) }
+              gradlePluginPortal()
+              google()
+              mavenCentral()
             }
             redirectMavenCentral(settings.pluginManagement.repositories)
             redirectMavenCentral(settings.dependencyResolutionManagement.repositories)
@@ -259,6 +262,9 @@ jobs:
           gradle.allprojects { proj ->
             proj.buildscript.repositories {
               maven { repo -> repo.setUrl(mirrorUrl) }
+              gradlePluginPortal()
+              google()
+              mavenCentral()
             }
             redirectMavenCentral(proj.buildscript.repositories)
             redirectMavenCentral(proj.repositories)
