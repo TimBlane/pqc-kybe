@@ -80,7 +80,7 @@ jobs:
           cache: true
 
       - run: flutter pub get
-      - run: flutter build linux --release --build-name=${{ needs.resolve-version.outputs.version }}
+      - run: flutter build linux --release --build-name=${{ needs.resolve-version.outputs.version }} --build-number=${{ github.run_number }}
 
       - name: Package .tar.gz and .deb
         env:
@@ -149,7 +149,7 @@ jobs:
           cache: true
 
       - run: flutter pub get
-      - run: flutter build windows --release --build-name=${{ needs.resolve-version.outputs.version }}
+      - run: flutter build windows --release --build-name=${{ needs.resolve-version.outputs.version }} --build-number=${{ github.run_number }}
 
       - name: Package portable .zip and Inno Setup .exe
         env:
@@ -199,7 +199,7 @@ jobs:
           cache: true
 
       - run: flutter pub get
-      - run: flutter build macos --release --build-name=${{ needs.resolve-version.outputs.version }}
+      - run: flutter build macos --release --build-name=${{ needs.resolve-version.outputs.version }} --build-number=${{ github.run_number }}
 
       - name: Package .dmg
         env:
@@ -302,7 +302,7 @@ jobs:
       - name: Build Android APK (with transient network retry)
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --release --build-name=${{ needs.resolve-version.outputs.version }}; then
+            if flutter build apk --release --build-name=${{ needs.resolve-version.outputs.version }} --build-number=${{ github.run_number }}; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
