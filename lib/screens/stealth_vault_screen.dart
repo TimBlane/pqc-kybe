@@ -99,13 +99,6 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     }
   }
 
-  static String _suggestRestoredPath(String encryptedPath) {
-    if (encryptedPath.endsWith('.dat') && encryptedPath.length > 4) {
-      return encryptedPath.substring(0, encryptedPath.length - 4);
-    }
-    return '$encryptedPath.restored';
-  }
-
   Future<void> _pickMsgDecryptKeystore() async {
     final picked = await FileDialogHelper.pickKeystoreOpen(
       currentPath: _msgDecryptKeystoreController.text,
@@ -149,11 +142,10 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
   Future<void> _pickFileEncryptOutput() async {
     final inPath = _fileInputController.text.trim();
-    final suggested = inPath.isNotEmpty
-        ? '${inPath.split(RegExp(r'[/\\]')).last}.dat'
-        : 'encrypted_vault.dat';
+    final suggested = FileDialogHelper.suggestEncryptedFileName(inPath);
     final picked = await FileDialogHelper.pickStealthContainerSave(
-      currentPath: _fileOutputController.text.isNotEmpty ? _fileOutputController.text : inPath,
+      currentPath: _fileOutputController.text,
+      fallbackDirPath: inPath,
       suggestedName: suggested,
     );
     if (picked != null && mounted) {
@@ -183,12 +175,10 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
   Future<void> _pickFileDecryptOutput() async {
     final inPath = _fileDecryptInputController.text.trim();
-    final suggestedPath = inPath.isNotEmpty ? _suggestRestoredPath(inPath) : 'restored_output';
-    final suggestedName = suggestedPath.split(RegExp(r'[/\\]')).last;
+    final suggestedName = FileDialogHelper.suggestRestoredFileName(inPath);
     final picked = await FileDialogHelper.pickRestoredOutputSave(
-      currentPath: _fileDecryptOutputController.text.isNotEmpty
-          ? _fileDecryptOutputController.text
-          : inPath,
+      currentPath: _fileDecryptOutputController.text,
+      fallbackDirPath: inPath,
       suggestedName: suggestedName,
     );
     if (picked != null && mounted) {
@@ -388,8 +378,8 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
     var targetOutPath = outPath;
     if (targetOutPath.isEmpty) {
       final picked = await FileDialogHelper.pickStealthContainerSave(
-        currentPath: inPath,
-        suggestedName: '${inPath.split(RegExp(r'[/\\]')).last}.dat',
+        fallbackDirPath: inPath,
+        suggestedName: FileDialogHelper.suggestEncryptedFileName(inPath),
       );
       if (picked == null || picked.trim().isEmpty) return;
       targetOutPath = picked.trim();
@@ -468,9 +458,9 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
 
     var targetOutPath = outPath;
     if (targetOutPath.isEmpty) {
-      final suggested = _suggestRestoredPath(inPath).split(RegExp(r'[/\\]')).last;
+      final suggested = FileDialogHelper.suggestRestoredFileName(inPath);
       final picked = await FileDialogHelper.pickRestoredOutputSave(
-        currentPath: inPath,
+        fallbackDirPath: inPath,
         suggestedName: suggested,
       );
       if (picked == null || picked.trim().isEmpty) return;
@@ -1034,7 +1024,10 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                   onChanged: (val) {
                     final trimmed = val.trim();
                     if (trimmed.isNotEmpty && !_hasCustomEncryptOutput) {
-                      _fileOutputController.text = '$trimmed.dat';
+                      final suggested = FileDialogHelper.suggestEncryptedOutputPath(trimmed);
+                      if (suggested != null) {
+                        _fileOutputController.text = suggested;
+                      }
                     }
                   },
                 ),
@@ -1122,7 +1115,10 @@ class _StealthVaultScreenState extends State<StealthVaultScreen>
                   onChanged: (val) {
                     final trimmed = val.trim();
                     if (trimmed.isNotEmpty && !_hasCustomDecryptOutput) {
-                      _fileDecryptOutputController.text = _suggestRestoredPath(trimmed);
+                      final suggested = FileDialogHelper.suggestRestoredOutputPath(trimmed);
+                      if (suggested != null) {
+                        _fileDecryptOutputController.text = suggested;
+                      }
                     }
                   },
                   decoration: InputDecoration(

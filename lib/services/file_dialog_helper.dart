@@ -220,7 +220,49 @@ class FileDialogHelper {
     return trimmed;
   }
 
-  /// Auto-fills an adjacent encrypted `.dat` output path on desktop platforms.
+  static const List<String> _compoundExtensions = <String>[
+    '.tar.gz',
+    '.tar.bz2',
+    '.tar.bz',
+    '.tar.xz',
+    '.tar.zst',
+    '.tar.lz',
+    '.tar.lzma',
+    '.tar.lz4',
+    '.tar.z',
+    '.cpio.gz',
+    '.sql.gz',
+    '.csv.gz',
+    '.json.gz',
+    '.xml.gz',
+    '.log.gz',
+  ];
+
+  static String _replaceExtensionWithDat(String path) {
+    final lastSlash = path.lastIndexOf('/');
+    final lastBackslash = path.lastIndexOf('\\');
+    final lastSep = lastSlash > lastBackslash ? lastSlash : lastBackslash;
+    final fileName = path.substring(lastSep + 1);
+    final lowerFileName = fileName.toLowerCase();
+    for (final compoundExt in _compoundExtensions) {
+      if (lowerFileName.endsWith(compoundExt) &&
+          fileName.length > compoundExt.length) {
+        final stem = path.substring(0, path.length - compoundExt.length);
+        return '$stem.dat';
+      }
+    }
+    final lastDot = path.lastIndexOf('.');
+    final hasExtension = lastDot > lastSep + 1;
+    final stem = hasExtension ? path.substring(0, lastDot) : path;
+    final ext = hasExtension ? path.substring(lastDot) : '';
+    if (ext.toLowerCase() == '.dat') {
+      return '$stem.enc.dat';
+    }
+    return '$stem.dat';
+  }
+
+  /// Auto-fills an adjacent encrypted `.dat` output path on desktop platforms
+  /// while replacing the original extension so the source format isn't exposed.
   /// Returns `null` on Android so save actions prompt `ACTION_CREATE_DOCUMENT` (SAF)
   /// instead of silently writing only to the internal sandbox directory.
   static String? suggestEncryptedOutputPath(
@@ -231,7 +273,16 @@ class FileDialogHelper {
     if (isAndroid) return null;
     final trimmed = inputPath.trim();
     if (trimmed.isEmpty) return null;
-    return '$trimmed.dat';
+    return _replaceExtensionWithDat(trimmed);
+  }
+
+  /// Suggests a default encrypted container filename (without original extension).
+  static String suggestEncryptedFileName(String inputPath) {
+    final trimmed = inputPath.trim();
+    if (trimmed.isEmpty) return 'encrypted_vault.dat';
+    final fileName = trimmed.split(RegExp(r'[/\\]')).last;
+    if (fileName.isEmpty) return 'encrypted_vault.dat';
+    return _replaceExtensionWithDat(fileName);
   }
 
   /// Auto-fills a restored output path on desktop platforms.
@@ -244,10 +295,22 @@ class FileDialogHelper {
     if (isAndroid) return null;
     final trimmed = encryptedPath.trim();
     if (trimmed.isEmpty) return null;
-    if (trimmed.endsWith('.dat') && trimmed.length > 4) {
+    if (trimmed.toLowerCase().endsWith('.dat') && trimmed.length > 4) {
       return trimmed.substring(0, trimmed.length - 4);
     }
     return '$trimmed.restored';
+  }
+
+  /// Suggests a default restored filename for native Save dialogs.
+  static String suggestRestoredFileName(String encryptedPath) {
+    final trimmed = encryptedPath.trim();
+    if (trimmed.isEmpty) return 'restored_output';
+    final fileName = trimmed.split(RegExp(r'[/\\]')).last;
+    if (fileName.isEmpty) return 'restored_output';
+    if (fileName.toLowerCase().endsWith('.dat') && fileName.length > 4) {
+      return fileName.substring(0, fileName.length - 4);
+    }
+    return '$fileName.restored';
   }
 
   static Future<String?> _pickSavePath({
@@ -367,11 +430,13 @@ class FileDialogHelper {
   /// Opens native OS save dialog for encrypted `.dat` container output.
   static Future<String?> pickStealthContainerSave({
     String? currentPath,
+    String? fallbackDirPath,
     required String suggestedName,
   }) async {
     return _pickSavePath(
       acceptedTypeGroups: const <XTypeGroup>[stealthDatGroup, allFilesGroup],
-      initialDirectory: _parentDirIfExists(currentPath),
+      initialDirectory:
+          _parentDirIfExists(currentPath) ?? _parentDirIfExists(fallbackDirPath),
       suggestedName: _basenameOrDefault(currentPath, suggestedName),
     );
   }
@@ -379,11 +444,13 @@ class FileDialogHelper {
   /// Opens native OS save dialog for restored decrypted output file.
   static Future<String?> pickRestoredOutputSave({
     String? currentPath,
+    String? fallbackDirPath,
     required String suggestedName,
   }) async {
     return _pickSavePath(
       acceptedTypeGroups: const <XTypeGroup>[allFilesGroup],
-      initialDirectory: _parentDirIfExists(currentPath),
+      initialDirectory:
+          _parentDirIfExists(currentPath) ?? _parentDirIfExists(fallbackDirPath),
       suggestedName: _basenameOrDefault(currentPath, suggestedName),
     );
   }

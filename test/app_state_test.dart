@@ -233,22 +233,62 @@ void main() {
       );
     });
 
-    test('suppresses auto-filled output paths on Android so SAF save picker opens', () {
+    test('replaces source extension with .dat and suppresses Android auto-filled paths', () {
       expect(
         FileDialogHelper.suggestEncryptedOutputPath('report.pdf', isAndroidOverride: true),
         isNull,
       );
       expect(
-        FileDialogHelper.suggestRestoredOutputPath('report.pdf.dat', isAndroidOverride: true),
+        FileDialogHelper.suggestRestoredOutputPath('report.dat', isAndroidOverride: true),
         isNull,
       );
       expect(
         FileDialogHelper.suggestEncryptedOutputPath('/tmp/report.pdf', isAndroidOverride: false),
-        '/tmp/report.pdf.dat',
+        '/tmp/report.dat',
+      );
+      expect(
+        FileDialogHelper.suggestEncryptedOutputPath('C:\\Docs\\my.contract.pdf', isAndroidOverride: false),
+        'C:\\Docs\\my.contract.dat',
+      );
+      expect(
+        FileDialogHelper.suggestEncryptedOutputPath('/tmp/archive.tar.gz', isAndroidOverride: false),
+        '/tmp/archive.dat',
+      );
+      expect(
+        FileDialogHelper.suggestEncryptedOutputPath('/tmp/db.sql.gz', isAndroidOverride: false),
+        '/tmp/db.dat',
+      );
+      expect(
+        FileDialogHelper.suggestEncryptedOutputPath('/tmp/v1.2/README', isAndroidOverride: false),
+        '/tmp/v1.2/README.dat',
+      );
+      expect(
+        FileDialogHelper.suggestEncryptedOutputPath('/tmp/.env', isAndroidOverride: false),
+        '/tmp/.env.dat',
+      );
+      expect(
+        FileDialogHelper.suggestEncryptedOutputPath('/tmp/vault.dat', isAndroidOverride: false),
+        '/tmp/vault.enc.dat',
+      );
+      expect(
+        FileDialogHelper.suggestEncryptedFileName('/storage/emulated/0/Download/report.pdf'),
+        'report.dat',
+      );
+      expect(
+        FileDialogHelper.suggestEncryptedFileName(''),
+        'encrypted_vault.dat',
+      );
+      expect(
+        FileDialogHelper.suggestRestoredOutputPath('/tmp/report.dat', isAndroidOverride: false),
+        '/tmp/report',
       );
       expect(
         FileDialogHelper.suggestRestoredOutputPath('/tmp/report.pdf.dat', isAndroidOverride: false),
         '/tmp/report.pdf',
+      );
+      expect(
+        FileDialogHelper.suggestRestoredFileName('/tmp/report.dat'),
+        'report',
       );
     });
   });
