@@ -9,6 +9,8 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 use super::entropy::LockedSeed;
 
 pub const X25519_PUBKEY_SIZE: usize = 32;
+pub const MLKEM_Q: u16 = 3329;
+pub const MLKEM1024_EK_T_SIZE: usize = 1536;
 pub const MLKEM1024_EK_SIZE: usize = 1568;
 pub const HYBRID_PUBKEY_SIZE: usize = X25519_PUBKEY_SIZE + MLKEM1024_EK_SIZE; // 1600 bytes
 
@@ -119,12 +121,40 @@ impl HybridPublicKey {
         let x25519 = X25519PublicKey::from(x25519_bytes);
 
         let mlkem_slice = &slice[X25519_PUBKEY_SIZE..HYBRID_PUBKEY_SIZE];
+        validate_mlkem1024_ek_modulus(mlkem_slice)?;
         let ek_encoded = ml_kem::Encoded::<ml_kem::kem::EncapsulationKey<MlKem1024Params>>::try_from(mlkem_slice)
             .map_err(|_| HybridKemError::InvalidKeyData("Invalid ML-KEM-1024 encapsulation key bytes".into()))?;
         let mlkem = ml_kem::kem::EncapsulationKey::<MlKem1024Params>::from_bytes(&ek_encoded);
 
         Ok(Self { x25519, mlkem })
     }
+}
+
+/// Validates FIPS 203 Section 7.2 modulus compliance on an ML-KEM-1024 encapsulation key:
+/// every unpacked 12-bit coefficient in `t_hat` (`0..1536`) must be strictly less than `q = 3329`.
+fn validate_mlkem1024_ek_modulus(mlkem_ek_bytes: &[u8]) -> Result<(), HybridKemError> {
+    if mlkem_ek_bytes.len() != MLKEM1024_EK_SIZE {
+        return Err(HybridKemError::InvalidPublicKeyLength {
+            expected: HYBRID_PUBKEY_SIZE,
+            actual: X25519_PUBKEY_SIZE + mlkem_ek_bytes.len(),
+        });
+    }
+
+    for (chunk_idx, chunk) in mlkem_ek_bytes[..MLKEM1024_EK_T_SIZE]
+        .chunks_exact(3)
+        .enumerate()
+    {
+        let c0 = (chunk[0] as u16) | (((chunk[1] & 0x0f) as u16) << 8);
+        let c1 = ((chunk[1] >> 4) as u16) | ((chunk[2] as u16) << 4);
+        if c0 >= MLKEM_Q || c1 >= MLKEM_Q {
+            return Err(HybridKemError::InvalidKeyData(format!(
+                "Non-canonical ML-KEM-1024 encapsulation key coefficient (>= {MLKEM_Q}) near byte offset {}",
+                chunk_idx * 3
+            )));
+        }
+    }
+
+    Ok(())
 }
 
 /// Hybrid Private Key combining classical X25519 and post-quantum ML-KEM-1024.

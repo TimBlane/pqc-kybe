@@ -880,3 +880,53 @@ fn test_decrypt_file_leaves_no_partial_plaintext_on_tampered_chunk() {
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn test_fips203_encapsulation_key_modulus_check() {
+    use rust_lib_pqc_kybe::crypto::hybrid_kem::{
+        HybridKemError, MLKEM1024_EK_T_SIZE, MLKEM_Q, X25519_PUBKEY_SIZE,
+    };
+
+    let seed = LockedSeed::new([0x24u8; 96]);
+    let base_pk = generate_keypair(&seed).public.to_bytes();
+
+    // 1. Canonical boundary c0 = q - 1 (3328 = 0xD00), c1 = q - 1 (3328 = 0xD00) must succeed,
+    // and arbitrary 0xFF bytes in rho (after byte offset 32 + 1536) must be accepted.
+    let mut valid_boundary_pk = base_pk;
+    valid_boundary_pk[X25519_PUBKEY_SIZE] = 0x00;
+    valid_boundary_pk[X25519_PUBKEY_SIZE + 1] = 0x0D;
+    valid_boundary_pk[X25519_PUBKEY_SIZE + 2] = 0xD0;
+    for b in &mut valid_boundary_pk[X25519_PUBKEY_SIZE + MLKEM1024_EK_T_SIZE..] {
+        *b = 0xFF;
+    }
+    assert!(
+        HybridPublicKey::from_bytes(&valid_boundary_pk).is_ok(),
+        "Canonical q - 1 coefficients and unrestricted rho bytes must be accepted"
+    );
+
+    // 2. Non-canonical even coefficient c0 = q (3329 = 0xD01) at start of t_hat must fail.
+    let mut bad_even_pk = base_pk;
+    bad_even_pk[X25519_PUBKEY_SIZE] = 0x01;
+    bad_even_pk[X25519_PUBKEY_SIZE + 1] = 0x0D;
+    bad_even_pk[X25519_PUBKEY_SIZE + 2] = 0x00;
+    assert!(matches!(
+        HybridPublicKey::from_bytes(&bad_even_pk),
+        Err(HybridKemError::InvalidKeyData(_))
+    ));
+    assert!(
+        pqc_api::encrypt_bytes(bad_even_pk.to_vec(), b"hello".to_vec()).is_err(),
+        "encrypt_bytes must reject non-canonical encapsulation key"
+    );
+
+    // 3. Non-canonical odd coefficient c1 = q (3329 = 0xD01) at final t_hat triplet (offset 1533..1536) must fail.
+    let mut bad_odd_pk = base_pk;
+    let tail = X25519_PUBKEY_SIZE + MLKEM1024_EK_T_SIZE - 3;
+    bad_odd_pk[tail] = 0x00;
+    bad_odd_pk[tail + 1] = 0x10;
+    bad_odd_pk[tail + 2] = 0xD0;
+    assert_eq!(MLKEM_Q, 3329);
+    assert!(matches!(
+        HybridPublicKey::from_bytes(&bad_odd_pk),
+        Err(HybridKemError::InvalidKeyData(_))
+    ));
+}
